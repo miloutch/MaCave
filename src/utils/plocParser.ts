@@ -1,0 +1,1015 @@
+import type {
+  CellarData,
+  CellarSlot,
+  CellarZone,
+  ImportMode,
+  ImportSummary,
+  MaturityStatus,
+  Producer,
+  UnplacedBottle,
+  Wine,
+  WineColor,
+} from '../types/cellar';
+
+/**
+ * Decode raw CSV bytes accurately across UTF-16 LE/BE, UTF-8 (with or without BOM),
+ * and Windows-1252 / ISO-8859-1 (common in French Excel / PLOC exports).
+ */
+export function decodeCsvBytes(buffer: ArrayBuffer): { text: string; encoding: string } {
+  const bytes = new Uint8Array(buffer);
+  if (bytes.length === 0) return { text: '', encoding: 'UTF-8' };
+
+  // UTF-8 BOM
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    return {
+      text: new TextDecoder('utf-8').decode(bytes.subarray(3)),
+      encoding: 'UTF-8 (BOM)',
+    };
+  }
+  // UTF-16 LE BOM
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return {
+      text: new TextDecoder('utf-16le').decode(bytes.subarray(2)),
+      encoding: 'UTF-16 LE',
+    };
+  }
+  // UTF-16 BE BOM
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return {
+      text: new TextDecoder('utf-16be').decode(bytes.subarray(2)),
+      encoding: 'UTF-16 BE',
+    };
+  }
+
+  // Try strict UTF-8 first
+  try {
+    const utf8 = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return { text: repairMojibakeText(utf8), encoding: 'UTF-8' };
+  } catch {
+    // Fall back to Windows-1252 (superset of ISO-8859-1 used by French Excel & PLOC)
+    try {
+      const win = new TextDecoder('windows-1252').decode(bytes);
+      return { text: repairMojibakeText(win), encoding: 'Windows-1252' };
+    } catch {
+      const latin1 = new TextDecoder('iso-8859-1').decode(bytes);
+      return { text: repairMojibakeText(latin1), encoding: 'ISO-8859-1' };
+    }
+  }
+}
+
+type ReplacementSpec = string | ((match: string) => string);
+
+const FRENCH_WINE_REPLACEMENT_FIXES: Array<[RegExp, ReplacementSpec]> = [
+  [/Cht\uFFFDau|Ch\uFFFDteau/gi, (m) => (m[0] === 'C' ? 'Château' : 'château')],
+  [/Saint-\uFFFDmilion/gi, 'Saint-Émilion'],
+  [/Saint-Est\uFFFDphe/gi, 'Saint-Estèphe'],
+  [/M\uFFFDdoc/gi, 'Médoc'],
+  [/Pessac-L\uFFFDognan/gi, 'Pessac-Léognan'],
+  [/Rh\uFFFDne/gi, 'Rhône'],
+  [/C\uFFFDtes/g, 'Côtes'],
+  [/c\uFFFDtes/g, 'côtes'],
+  [/C\uFFFDte/g, 'Côte'],
+  [/c\uFFFDte/g, 'côte'],
+  [/Ros\uFFFD/g, 'Rosé'],
+  [/ros\uFFFD/g, 'rosé'],
+  [/Cr\uFFFDmant/gi, 'Crémant'],
+  [/Cuv\uFFFD[e]?\b/gi, 'Cuvée'],
+  [/Apog\uFFFDe/gi, 'Apogée'],
+  [/Mill\uFFFDsime/gi, 'Millésime'],
+  [/R\uFFFDgion/gi, 'Région'],
+  [/C\uFFFDpage/gi, 'Cépage'],
+  [/Degr\uFFFD/gi, 'Degré'],
+  [/R\uFFFDf\uFFFDrence/gi, 'Référence'],
+  [/Compl\uFFFDment/gi, 'Complément'],
+  [/T\uFFFDl\uFFFDphone/gi, 'Téléphone'],
+  [/T\uFFFD de service/gi, 'T° de service'],
+  [/S\uFFFDgla/gi, 'Ségla'],
+  [/R\uFFFDserve/gi, 'Réserve'],
+  [/Grand Cr\uFFFD/gi, 'Grand Cru'],
+  [/Premi\uFFFDre/gi, 'Première'],
+  [/Montr\uFFFD/gi, 'Montré'],
+  [/Tonner\uFFFD/gi, 'Tonnerre'],
+  [/Br\uFFFDl\uFFFD/gi, 'Brûlé'],
+  [/Ch\uFFFDteauneuf/gi, 'Châteauneuf'],
+  [/Vall\uFFFDe/gi, 'Vallée'],
+  [/Bourg\uFFFDgne/gi, 'Bourgogne'],
+  [/(\d)\s*\uFFFD\s*C\b/g, '$1°C'],
+  [/\bT\uFFFD\b/g, 'T°'],
+  [/\uFFFD(?=[\s,;:.!?)])/g, 'é'],
+  [/(\w)\uFFFD(\w)/g, '$1’$2'],
+];
+
+/**
+ * Repair classic UTF-8-as-Windows-1252 mojibake (e.g. "ChÃ¢teau" -> "Château",
+ * "MillÃ©sime" -> "Millésime", "Â°" -> "°", "â€™" -> "’") and common lost-accent
+ * U+FFFD replacement sequences in French wine exports.
+ */
+export function repairMojibakeText(input: string): string {
+  if (!input) return input;
+  let text = input;
+
+  // Step 1: Detect double-encoded UTF-8 sequences read as Latin-1/Windows-1252
+  if (/[\u00C3\u00C2\u00E2]/.test(text) && /(?:Ã[\u0080-\u00BF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]|Â[°€\u00A0«»]|â€[™“”–—¦])/.test(text)) {
+    try {
+      // Map Latin-1/cp1252 characters back to original bytes
+      const cp1252Map: Record<number, number> = {
+        0x20ac: 0x80, 0x201a: 0x82, 0x0192: 0x83, 0x201e: 0x84, 0x2026: 0x85,
+        0x2020: 0x86, 0x2021: 0x87, 0x02c6: 0x88, 0x2030: 0x89, 0x0160: 0x8a,
+        0x2039: 0x8b, 0x0152: 0x8c, 0x017d: 0x8e, 0x2018: 0x91, 0x2019: 0x92,
+        0x201c: 0x93, 0x201d: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97,
+        0x02dc: 0x98, 0x2122: 0x99, 0x0161: 0x9a, 0x203a: 0x9b, 0x0153: 0x9c,
+        0x017e: 0x9e, 0x0178: 0x9f,
+      };
+      const bytes = new Uint8Array(text.length);
+      let convertible = true;
+      for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        if (code <= 0xff) {
+          bytes[i] = code;
+        } else if (cp1252Map[code] !== undefined) {
+          bytes[i] = cp1252Map[code];
+        } else {
+          convertible = false;
+          break;
+        }
+      }
+      if (convertible) {
+        const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        text = decoded;
+      }
+    } catch {
+      // Fallback: targeted common replacements below
+    }
+  }
+
+  // Step 2: Targeted safe replacements for residual mojibake pairs
+  const pairFixes: Array<[string, string]> = [
+    ['Ã©', 'é'], ['Ã¨', 'è'], ['Ãª', 'ê'], ['Ã«', 'ë'],
+    ['Ã ', 'à'], ['Ã¢', 'â'], ['Ã¤', 'ä'],
+    ['Ã§', 'ç'],
+    ['Ã®', 'î'], ['Ã¯', 'ï'],
+    ['Ã´', 'ô'], ['Ã¶', 'ö'],
+    ['Ã¹', 'ù'], ['Ã»', 'û'], ['Ã¼', 'ü'],
+    ['Ã‰', 'É'], ['Ãˆ', 'È'], ['ÃŠ', 'Ê'],
+    ['Ã€', 'À'], ['Ã‚', 'Â'], ['Ã‡', 'Ç'], ['Ã”', 'Ô'],
+    ['Å“', 'œ'], ['Å’', 'Œ'],
+    ['Â°', '°'], ['Â«', '«'], ['Â»', '»'], ['Â\u00A0', ' '],
+    ['â€™', '’'], ['â€˜', '‘'], ['â€œ', '“'], ['â€\u009d', '”'],
+    ['â€“', '–'], ['â€”', '—'], ['â‚¬', '€'], ['â€¦', '…'],
+  ];
+  for (const [bad, good] of pairFixes) {
+    if (text.includes(bad)) text = text.split(bad).join(good);
+  }
+
+  // Step 3: Repair common French wine words containing U+FFFD replacement chars
+  if (text.includes('\uFFFD')) {
+    for (const [pattern, replacement] of FRENCH_WINE_REPLACEMENT_FIXES) {
+      text =
+        typeof replacement === 'function'
+          ? text.replace(pattern, replacement)
+          : text.replace(pattern, replacement);
+    }
+  }
+
+  return text;
+}
+
+/**
+ * Walk a CellarData object and repair any mojibake or replacement-char strings
+ * that were stored before proper encoding detection was enabled.
+ */
+export function repairCellarEncoding(cellar: CellarData): { data: CellarData; fixedCount: number } {
+  let fixedCount = 0;
+  const fix = (val: string): string => {
+    if (!val) return val;
+    const repaired = repairMojibakeText(val);
+    if (repaired !== val) fixedCount++;
+    return repaired;
+  };
+
+  const wines = cellar.wines.map((w) => ({
+    ...w,
+    nom: fix(w.nom),
+    producteur: fix(w.producteur),
+    pays: fix(w.pays),
+    region: fix(w.region),
+    appellation: fix(w.appellation),
+    cepages: fix(w.cepages),
+    formatBouteille: fix(w.formatBouteille),
+    classement: fix(w.classement),
+    cuvee: fix(w.cuvee),
+    reference: fix(w.reference),
+    tags: fix(w.tags),
+    apogee: fix(w.apogee),
+    tempService: fix(w.tempService),
+    commentaires: fix(w.commentaires),
+  }));
+
+  const producers = cellar.producers.map((p) => ({
+    ...p,
+    nom: fix(p.nom),
+    contactPrincipal: fix(p.contactPrincipal),
+    adresse: fix(p.adresse),
+    complement: fix(p.complement),
+    ville: fix(p.ville),
+    pays: fix(p.pays),
+    commentaires: fix(p.commentaires),
+  }));
+
+  const zones = cellar.zones.map((z) => ({
+    ...z,
+    nom: fix(z.nom),
+    description: z.description ? fix(z.description) : z.description,
+  }));
+
+  const slots = cellar.slots.map((s) => ({
+    ...s,
+    zoneName: fix(s.zoneName),
+    nomDuVin: fix(s.nomDuVin),
+  }));
+
+  const unplaced = cellar.unplaced.map((u) => ({
+    ...u,
+    nomDuVin: fix(u.nomDuVin),
+  }));
+
+  const consumed = cellar.consumed.map((c) => ({
+    ...c,
+    nomDuVin: fix(c.nomDuVin),
+    producteur: fix(c.producteur),
+    appellation: fix(c.appellation),
+    region: fix(c.region),
+    emplacement: c.emplacement ? fix(c.emplacement) : c.emplacement,
+  }));
+
+  if (fixedCount === 0) return { data: cellar, fixedCount: 0 };
+  return {
+    data: { ...cellar, wines, producers, zones, slots, unplaced, consumed },
+    fixedCount,
+  };
+}
+
+/**
+ * Strip UTF-8 BOM, repair mojibake, and normalize line endings.
+ */
+function normalizeText(raw: string): string {
+  return repairMojibakeText(raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
+}
+
+/**
+ * Auto-detect CSV separator (',', ';', or '\t') by counting occurrences outside quotes on the first non-empty lines.
+ */
+export function detectCsvSeparator(raw: string): ',' | ';' | '\t' {
+  const text = normalizeText(raw);
+  const sampleLines = text.split('\n').filter((l) => l.trim().length > 0).slice(0, 5);
+  let commas = 0;
+  let semis = 0;
+  let tabs = 0;
+  for (const line of sampleLines) {
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (!inQuotes) {
+        if (ch === ',') commas++;
+        if (ch === ';') semis++;
+        if (ch === '\t') tabs++;
+      }
+    }
+  }
+  if (tabs > semis && tabs > commas) return '\t';
+  return semis >= commas ? ';' : ',';
+}
+
+/**
+ * Parse RFC-4180 CSV text into rows of string arrays.
+ */
+export function parseCsvRows(raw: string, separator?: ',' | ';' | '\t'): string[][] {
+  const text = normalizeText(raw);
+  if (!text.trim()) return [];
+  const sep = separator ?? detectCsvSeparator(text);
+
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === sep) {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field.trim());
+      if (row.some((cell) => cell.length > 0)) {
+        rows.push(row);
+      }
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+
+  // Last field/row
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim());
+    if (row.some((cell) => cell.length > 0)) {
+      rows.push(row);
+    }
+  }
+
+  return rows;
+}
+
+/**
+ * Parse CSV text into an array of header-keyed record objects.
+ */
+export function parseCsvRecords(raw: string): { headers: string[]; records: Record<string, string>[] } {
+  const rows = parseCsvRows(raw);
+  if (rows.length === 0) return { headers: [], records: [] };
+  const headers = rows[0].map((h) => h.trim());
+  const records: Record<string, string>[] = [];
+  for (let r = 1; r < rows.length; r++) {
+    const cells = rows[r];
+    const rec: Record<string, string> = {};
+    for (let c = 0; c < headers.length; c++) {
+      rec[headers[c]] = (cells[c] ?? '').trim();
+    }
+    records.push(rec);
+  }
+  return { headers, records };
+}
+
+/**
+ * Normalize a column header for accent-insensitive, punctuation-insensitive,
+ * mojibake-resilient matching.
+ */
+function normKey(s: string): string {
+  return repairMojibakeText(s)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\uFFFD°'"’`()[\]]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getField(rec: Record<string, string>, candidates: string[]): string {
+  const entries = Object.entries(rec);
+  for (const cand of candidates) {
+    const target = normKey(cand);
+    const hit = entries.find(([k]) => normKey(k) === target);
+    if (hit && hit[1] !== undefined && hit[1] !== '') return hit[1];
+  }
+  // Fallback: loose prefix/compact match (handles e.g. "Millsime", "Cpages", "Rgion", "Degr d'alcool")
+  for (const cand of candidates) {
+    const targetCompact = normKey(cand).replace(/[^a-z0-9]/g, '');
+    if (targetCompact.length < 3) continue;
+    const hit = entries.find(([k]) => {
+      const kc = normKey(k).replace(/[^a-z0-9]/g, '');
+      return kc === targetCompact || (kc.length >= 4 && kc.startsWith(targetCompact.slice(0, 6)));
+    });
+    if (hit && hit[1] !== undefined && hit[1] !== '') return hit[1];
+  }
+  return '';
+}
+
+/**
+ * Parse French numeric strings like "13,5", "45,00 €", "12.5%", "17/20" (first number).
+ */
+export function parseFrenchNumber(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  const trimmed = String(value).trim();
+  if (!trimmed) return null;
+  // Remove currency symbols, spaces, non-breaking spaces, degree/percent signs
+  const cleaned = trimmed
+    .replace(/[\s\u00A0\u202F€$£%°]/g, '')
+    .replace(/\/(20|100|5)$/, '')
+    .replace(',', '.');
+  const match = cleaned.match(/-?\d+(?:\.\d+)?/);
+  if (!match) return null;
+  const n = Number(match[0]);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function parseInteger(value: string | number | null | undefined, fallback = 0): number {
+  const n = parseFrenchNumber(value);
+  return n === null ? fallback : Math.round(n);
+}
+
+export function normalizeWineColor(raw: string): WineColor {
+  const n = normKey(raw);
+  if (n.includes('blanc')) return 'Blanc';
+  if (n.includes('rose')) return 'Rosé';
+  if (n.includes('effervescent') || n.includes('champagne') || n.includes('cremant') || n.includes('petillant') || n.includes('bulle')) {
+    return 'Effervescent';
+  }
+  if (n.includes('liquoreux') || n.includes('moelleux') || n.includes('doux') || n.includes('sauternes') || n.includes('vdn')) {
+    return 'Liquoreux';
+  }
+  return 'Rouge';
+}
+
+export function parseVintage(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(/\b(19\d{2}|20\d{2})\b/);
+  if (match) return Number(match[1]);
+  return null;
+}
+
+/**
+ * Determine maturity status from Apogée text relative to referenceYear (defaults to current year).
+ */
+export function getMaturityStatus(apogee: string, referenceYear = new Date().getFullYear()): MaturityStatus {
+  const raw = (apogee ?? '').trim();
+  if (!raw) return 'unknown';
+  const low = normKey(raw);
+
+  if (low.includes('a boire') || low.includes('boire maintenant') || low.includes('urgent')) {
+    return 'to_drink';
+  }
+
+  // Range e.g. "2024 - 2030" or "2024-2030" or "2024 / 2030"
+  const years = [...raw.matchAll(/\b(19\d{2}|20\d{2})\b/g)].map((m) => Number(m[1]));
+
+  if (years.length >= 2) {
+    const start = Math.min(years[0], years[1]);
+    const end = Math.max(years[0], years[1]);
+    if (referenceYear > end) return 'past';
+    if (referenceYear === end) return 'to_drink';
+    if (referenceYear >= start && referenceYear < end) return 'peak';
+    if (referenceYear < start) return 'wait';
+  }
+
+  if (years.length === 1) {
+    const y = years[0];
+    if (low.includes('+') || low.includes('a partir') || low.includes('des')) {
+      return referenceYear >= y ? 'peak' : 'wait';
+    }
+    if (low.includes('jusqu') || low.includes('avant')) {
+      if (referenceYear > y) return 'past';
+      if (referenceYear === y || referenceYear === y - 1) return 'to_drink';
+      return 'peak';
+    }
+    if (referenceYear > y + 1) return 'past';
+    if (referenceYear === y || referenceYear === y + 1) return 'to_drink';
+    if (referenceYear === y - 1) return 'peak';
+    return 'wait';
+  }
+
+  if (low.includes('apogee') || low.includes('a point') || low.includes('pret')) return 'peak';
+  if (low.includes('garde') || low.includes('attendre') || low.includes('jeune')) return 'wait';
+  if (low.includes('passe') || low.includes('declin')) return 'past';
+
+  return 'unknown';
+}
+
+export const MATURITY_LABELS: Record<MaturityStatus, string> = {
+  to_drink: 'À boire',
+  peak: 'À point / Apogée',
+  wait: 'À garder',
+  past: 'Passé son apogée',
+  unknown: 'Non renseigné',
+};
+
+export type PlocFileKind = 'vins' | 'caves' | 'producteurs' | 'unknown';
+
+/**
+ * Identify whether a CSV file is PLOC Vins, Caves, or Producteurs based on headers and filename.
+ */
+export function detectPlocFileKind(fileName: string, headers: string[]): PlocFileKind {
+  const normHeaders = headers.map(normKey);
+  const name = normKey(fileName);
+
+  const hasLigne = normHeaders.some((h) => h === 'ligne');
+  const hasColonne = normHeaders.some((h) => h === 'colonne');
+  const hasIdContact = normHeaders.some((h) => h === 'idcontact');
+  const hasCouleur = normHeaders.some((h) => h === 'couleur');
+  const hasIdVin = normHeaders.some((h) => h === 'idvin');
+  const hasContactPrincipal = normHeaders.some((h) => h.includes('contact principal'));
+  const hasCodePostal = normHeaders.some((h) => h.includes('code postal'));
+
+  if (hasLigne && hasColonne) return 'caves';
+  if (hasContactPrincipal || (hasIdContact && hasCodePostal && !hasIdVin)) return 'producteurs';
+  if (hasCouleur || (hasIdVin && !hasLigne)) return 'vins';
+
+  if (name.includes('cave')) return 'caves';
+  if (name.includes('producteur') || name.includes('contact')) return 'producteurs';
+  if (name.includes('vin')) return 'vins';
+  return 'unknown';
+}
+
+export function parseProducersCsv(raw: string): Producer[] {
+  const { records } = parseCsvRecords(raw);
+  return records
+    .map((rec, idx) => {
+      const idContact = getField(rec, ['IdContact']) || `prod-import-${idx + 1}`;
+      const nom = getField(rec, ['Nom']);
+      if (!nom && !idContact) return null;
+      return {
+        idContact,
+        nom,
+        contactPrincipal: getField(rec, ['Contact principal']),
+        adresse: getField(rec, ['Adresse']),
+        complement: getField(rec, ['Complément', 'Complement']),
+        codePostal: getField(rec, ['Code postal']),
+        ville: getField(rec, ['Ville']),
+        pays: getField(rec, ['Pays']),
+        email: getField(rec, ['Email']),
+        siteWeb: getField(rec, ['Site web']),
+        telephone: getField(rec, ['Téléphone', 'Telephone']),
+        portable: getField(rec, ['Portable']),
+        fax: getField(rec, ['Fax']),
+        commentaires: getField(rec, ['Commentaires']),
+      };
+    })
+    .filter((p): p is Producer => p !== null);
+}
+
+export function parseWinesCsv(raw: string): Wine[] {
+  const { records } = parseCsvRecords(raw);
+  return records
+    .map((rec, idx) => {
+      const nom = getField(rec, ['Nom du vin', 'Nom']);
+      const idVin = getField(rec, ['IdVin']) || `vin-import-${idx + 1}`;
+      if (!nom && !getField(rec, ['IdVin'])) return null;
+      const stock = Math.max(0, parseInteger(getField(rec, ['Stock']), 0));
+      const stockEnCaveRaw = getField(rec, ['Stock (en cave)', 'Stock en cave']);
+      const stockEnCave = stockEnCaveRaw === '' ? 0 : Math.max(0, parseInteger(stockEnCaveRaw, 0));
+      return {
+        idVin: idVin.trim(),
+        idContact: getField(rec, ['IdContact', 'Id Contact', 'IdProducteur']).trim(),
+        nom: nom || 'Vin sans nom',
+        millesime: parseVintage(getField(rec, ['Millésime', 'Millesime', 'Millsime', 'Annee', 'Année', 'Vintage'])),
+        couleur: normalizeWineColor(getField(rec, ['Couleur', 'Type', 'Robe'])),
+        stock,
+        stockEnCave,
+        producteur: getField(rec, ['Producteur', 'Domaine', 'Château', 'Chateau', 'Vigneron']),
+        pays: getField(rec, ['Pays', 'Country']),
+        region: getField(rec, ['Région', 'Region', 'Rgion']),
+        appellation: getField(rec, ['Appellation', 'AOC', 'AOP', 'IGP']),
+        cepages: getField(rec, ['Cépages', 'Cepages', 'Cpages', 'Cépage', 'Cepage']),
+        formatBouteille: getField(rec, ['Format de bouteille', 'Format', 'Contenance']) || '75 cl',
+        classement: getField(rec, ['Classement', 'Cru']),
+        cuvee: getField(rec, ['Cuvée', 'Cuvee', 'Cuve']),
+        degreAlcool: parseFrenchNumber(getField(rec, ["Degré d'alcool", "Degre d'alcool", 'Degré', 'Alcool', 'Degre'])),
+        reference: getField(rec, ['Référence', 'Reference', 'Rfrence', 'Ref']),
+        tags: getField(rec, ['Tags', 'Etiquettes', 'Mots-clés']),
+        apogee: getField(rec, ['Apogée', 'Apogee', 'Apoge', 'Garde', 'Maturité']),
+        tempService: getField(rec, ['T° de service', 'T de service', 'Temperature de service', 'Température de service', 'Service']),
+        estimation: parseFrenchNumber(getField(rec, ['Estimation', 'Prix', 'Valeur', 'Cote'])),
+        note: parseFrenchNumber(getField(rec, ['Note', 'Score'])),
+        commentaires: getField(rec, ['Commentaires', 'Commentaire', 'Notes', 'Notes de dégustation']),
+        idDocument: getField(rec, ['IdDocument']),
+        idDocumentCouverture: getField(rec, ['IdDocumentCouverture']),
+      } satisfies Wine;
+    })
+    .filter((w): w is Wine => w !== null);
+}
+
+export interface ParsedCavesResult {
+  zones: CellarZone[];
+  slots: CellarSlot[];
+}
+
+export function parseCavesCsv(raw: string): ParsedCavesResult {
+  const { records } = parseCsvRecords(raw);
+  const zoneDims = new Map<string, { maxL: number; maxC: number }>();
+  const slots: CellarSlot[] = [];
+
+  for (const rec of records) {
+    const zoneName = getField(rec, ['Nom']) || 'Casier principal';
+    const ligne = Math.max(1, parseInteger(getField(rec, ['Ligne']), 1));
+    const colonne = Math.max(1, parseInteger(getField(rec, ['Colonne']), 1));
+
+    const prev = zoneDims.get(zoneName) ?? { maxL: 0, maxC: 0 };
+    zoneDims.set(zoneName, {
+      maxL: Math.max(prev.maxL, ligne),
+      maxC: Math.max(prev.maxC, colonne),
+    });
+
+    const idVin = getField(rec, ['IdVin', 'Id Vin']).trim();
+    if (idVin) {
+      slots.push({
+        zoneName,
+        ligne,
+        colonne,
+        idVin,
+        nomDuVin: getField(rec, ['Nom du vin', 'Nom']),
+        millesime: parseVintage(getField(rec, ['Millésime', 'Millesime', 'Millsime', 'Annee'])),
+      });
+    }
+  }
+
+  const zones: CellarZone[] = Array.from(zoneDims.entries()).map(([nom, dims], i) => ({
+    id: `zone-${normKey(nom).replace(/[^a-z0-9]+/g, '-') || i + 1}`,
+    nom,
+    lignes: Math.max(1, dims.maxL),
+    colonnes: Math.max(1, dims.maxC),
+  }));
+
+  return { zones, slots };
+}
+
+/**
+ * Rebuild unplaced bottles list so that for every wine,
+ * placed slots + unplaced entries matches wine.stock (or when stock > stockEnCave).
+ */
+export function buildUnplacedBottles(wines: Wine[], slots: CellarSlot[]): UnplacedBottle[] {
+  const placedCountByVin = new Map<string, number>();
+  for (const slot of slots) {
+    placedCountByVin.set(slot.idVin, (placedCountByVin.get(slot.idVin) ?? 0) + 1);
+  }
+
+  const unplaced: UnplacedBottle[] = [];
+  for (const wine of wines) {
+    const placed = placedCountByVin.get(wine.idVin) ?? 0;
+    const expectedTotal = Math.max(wine.stock, wine.stockEnCave);
+    const missing = Math.max(0, expectedTotal - placed);
+    for (let i = 0; i < missing; i++) {
+      unplaced.push({
+        id: `unplaced-${wine.idVin}-${i + 1}`,
+        idVin: wine.idVin,
+        nomDuVin: wine.nom,
+        millesime: wine.millesime,
+      });
+    }
+  }
+  return unplaced;
+}
+
+export interface PlocImportInput {
+  vinsCsv?: string;
+  cavesCsv?: string;
+  producteursCsv?: string;
+  mode: ImportMode;
+}
+
+export function importPlocFiles(
+  current: CellarData,
+  input: PlocImportInput
+): { data: CellarData; summary: ImportSummary } {
+  const warnings: string[] = [];
+
+  const parsedProducers = input.producteursCsv ? parseProducersCsv(input.producteursCsv) : [];
+  const parsedWines = input.vinsCsv ? parseWinesCsv(input.vinsCsv) : [];
+  const parsedCaves = input.cavesCsv ? parseCavesCsv(input.cavesCsv) : null;
+
+  // Merge/Replace Producers
+  const producerMap = new Map<string, Producer>();
+  if (input.mode === 'merge') {
+    for (const p of current.producers) producerMap.set(p.idContact, p);
+  } else if (!input.producteursCsv) {
+    // Replace only producers if producers file provided; otherwise keep empty
+    producerMap.clear();
+  }
+  for (const p of parsedProducers) producerMap.set(p.idContact, p);
+  const producers = Array.from(producerMap.values());
+
+  // Merge/Replace Wines
+  const wineMap = new Map<string, Wine>();
+  if (input.mode === 'merge') {
+    for (const w of current.wines) wineMap.set(w.idVin, w);
+  }
+  for (const w of parsedWines) {
+    // Auto-fill producer name from Producteurs.csv via IdContact if empty
+    const linkedProd = w.idContact ? producerMap.get(w.idContact) : undefined;
+    const enriched: Wine = {
+      ...w,
+      producteur: w.producteur || linkedProd?.nom || '',
+      pays: w.pays || linkedProd?.pays || '',
+    };
+    wineMap.set(w.idVin, enriched);
+  }
+
+  // If merging and only Producteurs.csv was uploaded, enrich existing wines' producer name if missing
+  if (input.mode === 'merge' && parsedProducers.length > 0 && parsedWines.length === 0) {
+    for (const [idVin, w] of wineMap.entries()) {
+      if (w.idContact && !w.producteur) {
+        const linked = producerMap.get(w.idContact);
+        if (linked?.nom) {
+          wineMap.set(idVin, { ...w, producteur: linked.nom });
+        }
+      }
+    }
+  }
+
+  // Merge/Replace Zones & Slots
+  let zones: CellarZone[];
+  let slots: CellarSlot[];
+
+  if (parsedCaves) {
+    if (input.mode === 'replace') {
+      zones = parsedCaves.zones;
+      slots = parsedCaves.slots;
+    } else {
+      const zoneMap = new Map<string, CellarZone>();
+      for (const z of current.zones) zoneMap.set(normKey(z.nom), { ...z });
+      for (const z of parsedCaves.zones) {
+        const key = normKey(z.nom);
+        const existing = zoneMap.get(key);
+        if (existing) {
+          zoneMap.set(key, {
+            ...existing,
+            lignes: Math.max(existing.lignes, z.lignes),
+            colonnes: Math.max(existing.colonnes, z.colonnes),
+          });
+        } else {
+          zoneMap.set(key, z);
+        }
+      }
+      zones = Array.from(zoneMap.values());
+
+      // Merge slots keyed by zone+ligne+colonne
+      const slotMap = new Map<string, CellarSlot>();
+      for (const s of current.slots) {
+        slotMap.set(`${normKey(s.zoneName)}:${s.ligne}:${s.colonne}`, s);
+      }
+      for (const s of parsedCaves.slots) {
+        slotMap.set(`${normKey(s.zoneName)}:${s.ligne}:${s.colonne}`, s);
+      }
+      slots = Array.from(slotMap.values());
+    }
+  } else {
+    zones = input.mode === 'replace' && input.vinsCsv ? [...current.zones] : [...current.zones];
+    slots = input.mode === 'replace' && input.vinsCsv ? [] : [...current.slots];
+    if (input.mode === 'replace' && input.vinsCsv && zones.length === 0) {
+      zones = [{ id: 'zone-casier-principal', nom: 'Casier principal', lignes: 6, colonnes: 6 }];
+    }
+  }
+
+  // Link slot labels to wine records & auto-create stub Wine records for orphan Caves.csv entries
+  let placedCount = 0;
+  const finalSlots: CellarSlot[] = [];
+  for (const s of slots) {
+    const cleanId = s.idVin.trim();
+    let wine = wineMap.get(cleanId);
+    if (!wine) {
+      if (s.nomDuVin) {
+        const stub: Wine = {
+          idVin: cleanId,
+          idContact: '',
+          nom: s.nomDuVin,
+          millesime: s.millesime,
+          couleur: normalizeWineColor(s.nomDuVin),
+          stock: 1,
+          stockEnCave: 1,
+          producteur: '',
+          pays: 'France',
+          region: '',
+          appellation: '',
+          cepages: '',
+          formatBouteille: '75 cl',
+          classement: '',
+          cuvee: '',
+          degreAlcool: null,
+          reference: '',
+          tags: '',
+          apogee: '',
+          tempService: '',
+          estimation: null,
+          note: null,
+          commentaires: '',
+          idDocument: '',
+          idDocumentCouverture: '',
+        };
+        wineMap.set(cleanId, stub);
+        wine = stub;
+        warnings.push(
+          `Fiche créée automatiquement pour « ${s.nomDuVin} » (${s.zoneName} L${s.ligne}C${s.colonne}) — complétable avec l’IA.`
+        );
+      } else {
+        warnings.push(
+          `Emplacement ${s.zoneName} L${s.ligne}C${s.colonne} référence IdVin "${cleanId}" absent de la liste des vins.`
+        );
+        continue;
+      }
+    }
+    finalSlots.push({
+      ...s,
+      idVin: cleanId,
+      nomDuVin: wine.nom,
+      millesime: wine.millesime ?? s.millesime,
+    });
+    placedCount++;
+  }
+
+  // Reconcile stockEnCave with actually placed bottles from Caves.csv when Caves.csv was supplied
+  const placedByVin = new Map<string, number>();
+  for (const s of finalSlots) {
+    placedByVin.set(s.idVin, (placedByVin.get(s.idVin) ?? 0) + 1);
+  }
+
+  const wines = Array.from(wineMap.values()).map((w) => {
+    const placed = placedByVin.get(w.idVin) ?? 0;
+    if (parsedCaves) {
+      return {
+        ...w,
+        stockEnCave: placed,
+        stock: w.stock > 0 ? w.stock : placed,
+      };
+    }
+    return w;
+  });
+
+  // Compute unplaced bottles when Stock > Stock (en cave) (i.e. Stock > placed)
+  const unplaced = buildUnplacedBottles(wines, finalSlots);
+
+  const zonesCreated = parsedCaves
+    ? input.mode === 'replace'
+      ? parsedCaves.zones.length
+      : parsedCaves.zones.filter((z) => !current.zones.some((cz) => normKey(cz.nom) === normKey(z.nom))).length
+    : 0;
+
+  const data: CellarData = {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    wines,
+    producers,
+    zones,
+    slots: finalSlots,
+    unplaced,
+    consumed: input.mode === 'replace' ? [] : current.consumed,
+  };
+
+  return {
+    data,
+    summary: {
+      mode: input.mode,
+      zonesCreated,
+      referencesImported: parsedWines.length,
+      producersImported: parsedProducers.length,
+      bottlesPlaced: placedCount,
+      bottlesUnplaced: unplaced.length,
+      warnings,
+    },
+  };
+}
+
+/**
+ * Format a CSV field safely (RFC 4180) with ';' separator for French Excel/PLOC compatibility.
+ */
+function csvEscape(value: string | number | null | undefined, sep = ';'): string {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (str.includes(sep) || str.includes('"') || str.includes('\n')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function formatFrenchDecimal(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return '';
+  return String(n).replace('.', ',');
+}
+
+export function exportVinsCsv(data: CellarData): string {
+  const headers = [
+    'Nom du vin',
+    'Millésime',
+    'Couleur',
+    'Stock',
+    'Stock (en cave)',
+    'Producteur',
+    'Pays',
+    'Région',
+    'Appellation',
+    'Cépages',
+    'Format de bouteille',
+    'Classement',
+    'Cuvée',
+    "Degré d'alcool",
+    'Référence',
+    'Tags',
+    'Apogée',
+    'T° de service',
+    'Estimation',
+    'Note',
+    'Commentaires',
+    'IdVin',
+    'IdContact',
+    'IdDocument',
+    'IdDocumentCouverture',
+  ];
+  const lines = [headers.join(';')];
+  for (const w of data.wines) {
+    lines.push(
+      [
+        w.nom,
+        w.millesime,
+        w.couleur,
+        w.stock,
+        w.stockEnCave,
+        w.producteur,
+        w.pays,
+        w.region,
+        w.appellation,
+        w.cepages,
+        w.formatBouteille,
+        w.classement,
+        w.cuvee,
+        formatFrenchDecimal(w.degreAlcool),
+        w.reference,
+        w.tags,
+        w.apogee,
+        w.tempService,
+        formatFrenchDecimal(w.estimation),
+        formatFrenchDecimal(w.note),
+        w.commentaires,
+        w.idVin,
+        w.idContact,
+        w.idDocument,
+        w.idDocumentCouverture,
+      ]
+        .map((v) => csvEscape(v))
+        .join(';')
+    );
+  }
+  return '\uFEFF' + lines.join('\n');
+}
+
+export function exportCavesCsv(data: CellarData): string {
+  const headers = ['Nom', 'Ligne', 'Colonne', 'Nom du vin', 'Millésime', 'IdVin'];
+  const lines = [headers.join(';')];
+  const slotMap = new Map<string, CellarSlot>();
+  for (const s of data.slots) {
+    slotMap.set(`${s.zoneName}:${s.ligne}:${s.colonne}`, s);
+  }
+  for (const z of data.zones) {
+    for (let l = 1; l <= z.lignes; l++) {
+      for (let c = 1; c <= z.colonnes; c++) {
+        const slot = slotMap.get(`${z.nom}:${l}:${c}`);
+        lines.push(
+          [z.nom, l, c, slot?.nomDuVin ?? '', slot?.millesime ?? '', slot?.idVin ?? '']
+            .map((v) => csvEscape(v))
+            .join(';')
+        );
+      }
+    }
+  }
+  return '\uFEFF' + lines.join('\n');
+}
+
+export function exportProducteursCsv(data: CellarData): string {
+  const headers = [
+    'Nom',
+    'Contact principal',
+    'Adresse',
+    'Complément',
+    'Code postal',
+    'Ville',
+    'Pays',
+    'Email',
+    'Site web',
+    'Téléphone',
+    'Portable',
+    'Fax',
+    'Commentaires',
+    'IdContact',
+  ];
+  const lines = [headers.join(';')];
+  for (const p of data.producers) {
+    lines.push(
+      [
+        p.nom,
+        p.contactPrincipal,
+        p.adresse,
+        p.complement,
+        p.codePostal,
+        p.ville,
+        p.pays,
+        p.email,
+        p.siteWeb,
+        p.telephone,
+        p.portable,
+        p.fax,
+        p.commentaires,
+        p.idContact,
+      ]
+        .map((v) => csvEscape(v))
+        .join(';')
+    );
+  }
+  return '\uFEFF' + lines.join('\n');
+}
