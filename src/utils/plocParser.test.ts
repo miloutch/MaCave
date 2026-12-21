@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   detectCsvSeparator,
   parseCsvRows,
@@ -7,6 +8,7 @@ import {
   getMaturityStatus,
   detectPlocFileKind,
   importPlocFiles,
+  backfillCellarFromVinsCsv,
   exportVinsCsv,
   exportCavesCsv,
   exportProducteursCsv,
@@ -192,25 +194,51 @@ test('decodeCsvBytes handles Windows-1252 French Excel exports and BOMs', () => 
   assert.ok(bomDecoded.text.startsWith('Nom;Couleur'));
 });
 
-test('repairMojibakeText and repairCellarEncoding fix double-encoded UTF-8 and U+FFFD chars', () => {
+test('repairMojibakeText and repairCellarEncoding fix double-encoded UTF-8, U+FFFD, and corrupted U+2019 quotes', () => {
   assert.equal(repairMojibakeText('ChÃ¢teau Margaux'), 'Château Margaux');
   assert.equal(repairMojibakeText('MillÃ©sime 2019 Â° â€™'), 'Millésime 2019 ° ’');
   assert.equal(repairMojibakeText('Cht\uFFFDau Saint-\uFFFDmilion'), 'Château Saint-Émilion');
   assert.equal(repairMojibakeText('16\uFFFDC d\uFFFDalcool'), '16°C d’alcool');
 
+  // Exact user-reported corruption where old (\w)\uFFFD(\w) -> $1’$2 turned "é" into "’"
+  assert.equal(
+    repairMojibakeText('B’n’dicte & St’phane Tissot Arbois D.D.'),
+    'Bénédicte & Stéphane Tissot Arbois D.D.'
+  );
+  assert.equal(
+    repairMojibakeText('B\uFFFDn\uFFFDdicte & St\uFFFDphane Tissot Arbois D.D.'),
+    'Bénédicte & Stéphane Tissot Arbois D.D.'
+  );
+  assert.equal(
+    repairMojibakeText('Fr’d’ric, S’bastien, Val’rie, J’r’me, H’l’ne, L’o & Th’o — Andr’'),
+    'Frédéric, Sébastien, Valérie, Jérôme, Hélène, Léo & Théo — André'
+  );
+  assert.equal(
+    repairMojibakeText('Ch’teau C’tes du Rh’ne R’serve S’lection P’re'),
+    'Château Côtes du Rhône Réserve Sélection Père'
+  );
+  assert.equal(repairMojibakeText('B’N’DICTE & ST’PHANE'), 'BÉNÉDICTE & STÉPHANE');
+  assert.equal(repairMojibakeText('Domaine P\uFFFDpin C\uFFFDdric'), 'Domaine Pépin Cédric');
+
+  // Valid French elisions, Irish/Italian names, possessives, and contractions must stay intact
+  assert.equal(repairMojibakeText('Château d’Issan & Château d’Yquem'), 'Château d’Issan & Château d’Yquem');
+  assert.equal(repairMojibakeText('Domaine de l’Arlot — l’Hospice'), 'Domaine de l’Arlot — l’Hospice');
+  assert.equal(repairMojibakeText('C’est d’une grande finesse qu’il offre'), 'C’est d’une grande finesse qu’il offre');
+  assert.equal(repairMojibakeText('O’Neill Sant’Angelo Sotheby’s Grand’mère don’t'), 'O’Neill Sant’Angelo Sotheby’s Grand’mère don’t');
+
   const broken = createEmptyCellar();
   broken.wines.push({
     idVin: 'W-MOJ',
     idContact: '',
-    nom: 'ChÃ¢teau Saint-\uFFFDmilion',
-    millesime: 2018,
+    nom: 'B’n’dicte & St’phane Tissot Arbois D.D.',
+    millesime: 2020,
     couleur: 'Rouge',
     stock: 2,
     stockEnCave: 2,
-    producteur: '',
+    producteur: 'B’n’dicte & St’phane Tissot',
     pays: 'France',
-    region: 'RÃ©gion Bordeaux',
-    appellation: '',
+    region: 'RÃ©gion Jura',
+    appellation: 'Arbois',
     cepages: '',
     formatBouteille: '75 cl',
     classement: '',
@@ -222,14 +250,17 @@ test('repairMojibakeText and repairCellarEncoding fix double-encoded UTF-8 and U
     tempService: '16\uFFFDC',
     estimation: null,
     note: null,
-    commentaires: '',
+    commentaires: 'ChÃ¢teau Saint-\uFFFDmilion',
     idDocument: '',
     idDocumentCouverture: '',
   });
   const repaired = repairCellarEncoding(broken);
-  assert.ok(repaired.fixedCount >= 2);
-  assert.equal(repaired.data.wines[0].nom, 'Château Saint-Émilion');
+  assert.ok(repaired.fixedCount >= 4);
+  assert.equal(repaired.data.wines[0].nom, 'Bénédicte & Stéphane Tissot Arbois D.D.');
+  assert.equal(repaired.data.wines[0].producteur, 'Bénédicte & Stéphane Tissot');
+  assert.equal(repaired.data.wines[0].region, 'Région Jura');
   assert.equal(repaired.data.wines[0].tempService, '16°C');
+  assert.equal(repaired.data.wines[0].commentaires, 'Château Saint-Émilion');
 });
 
 test('importPlocFiles auto-creates stub wines for orphan Caves.csv slots', () => {
@@ -368,4 +399,231 @@ test('mergeBatchEnrichment fills missing fields without overwriting existing dat
 
   const overwritten = mergeBatchEnrichment(wine, item, true);
   assert.equal(overwritten.producteur, 'Autre Producteur IA');
+});
+
+test('backfillCellarFromVinsCsv fills missing vintages and metadata from real Windows-1252 Excel CSV without overwriting photos or AI notes', () => {
+  const buf = fs.readFileSync('public/assets/aistudio/Vins__2__380c49f9.csv');
+  const { text, encoding } = decodeCsvBytes(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  assert.equal(encoding, 'Windows-1252');
+
+  const cellar = createEmptyCellar();
+  cellar.zones.push({ id: 'z1', nom: 'Casier A', lignes: 3, colonnes: 3 });
+  cellar.wines.push(
+    {
+      // Exact ID match, missing vintage & metadata, corrupted accents, WITH existing photo & AI notes
+      idVin: '70f99a71-3d71-4882-ba9d-8c88fec84c56',
+      idContact: '',
+      nom: 'B’n’dicte & St’phane Tissot Arbois D.D.',
+      millesime: null,
+      couleur: 'Rouge',
+      stock: 2,
+      stockEnCave: 2,
+      producteur: '',
+      pays: '',
+      region: '',
+      appellation: '',
+      cepages: '',
+      formatBouteille: '75 cl',
+      classement: '',
+      cuvee: '',
+      degreAlcool: null,
+      reference: '',
+      tags: '',
+      apogee: '',
+      tempService: '',
+      estimation: null,
+      note: null,
+      commentaires: '',
+      idDocument: '',
+      idDocumentCouverture: '',
+      photoUrl: 'data:image/jpeg;base64,KEEPME',
+      photoSource: 'web',
+      photoSourceDomain: 'caves-carriere.fr',
+      aiEnriched: true,
+      aiStyleNotes: 'Note IA existante à préserver.',
+    },
+    {
+      // Name-based match (no matching ID), missing millesime, unambiguous
+      idVin: 'STUB-BEAUCASTEL',
+      idContact: '',
+      nom: 'Château de Beaucastel Châteauneuf-du-Pape',
+      millesime: null,
+      couleur: 'Rouge',
+      stock: 1,
+      stockEnCave: 1,
+      producteur: '',
+      pays: '',
+      region: '',
+      appellation: '',
+      cepages: '',
+      formatBouteille: '75 cl',
+      classement: '',
+      cuvee: '',
+      degreAlcool: null,
+      reference: '',
+      tags: '',
+      apogee: '',
+      tempService: '',
+      estimation: null,
+      note: null,
+      commentaires: '',
+      idDocument: '',
+      idDocumentCouverture: '',
+    },
+    {
+      // Ambiguous multi-vintage name without ID or vintage must NOT guess a random vintage
+      idVin: 'STUB-FLEUR-AMBIGU',
+      idContact: '',
+      nom: 'Château La Fleur de Boüard',
+      millesime: null,
+      couleur: 'Rouge',
+      stock: 1,
+      stockEnCave: 1,
+      producteur: '',
+      pays: '',
+      region: '',
+      appellation: '',
+      cepages: '',
+      formatBouteille: '75 cl',
+      classement: '',
+      cuvee: '',
+      degreAlcool: null,
+      reference: '',
+      tags: '',
+      apogee: '',
+      tempService: '',
+      estimation: null,
+      note: null,
+      commentaires: '',
+      idDocument: '',
+      idDocumentCouverture: '',
+    },
+    {
+      // Multi-color name disambiguated by color (Blanc -> 2020)
+      idVin: 'STUB-BARTSCHI-BLANC',
+      idContact: '',
+      nom: 'Domaine Bärtschi Bugey Cru Manicle Le Clos',
+      millesime: null,
+      couleur: 'Blanc',
+      stock: 1,
+      stockEnCave: 1,
+      producteur: '',
+      pays: '',
+      region: '',
+      appellation: '',
+      cepages: '',
+      formatBouteille: '75 cl',
+      classement: '',
+      cuvee: '',
+      degreAlcool: null,
+      reference: '',
+      tags: '',
+      apogee: '',
+      tempService: '',
+      estimation: null,
+      note: null,
+      commentaires: '',
+      idDocument: '',
+      idDocumentCouverture: '',
+    }
+  );
+  cellar.slots.push(
+    {
+      zoneName: 'Casier A',
+      ligne: 1,
+      colonne: 1,
+      idVin: '70f99a71-3d71-4882-ba9d-8c88fec84c56',
+      nomDuVin: 'B’n’dicte & St’phane Tissot Arbois D.D.',
+      millesime: null,
+    },
+    {
+      zoneName: 'Casier A',
+      ligne: 1,
+      colonne: 2,
+      idVin: 'STUB-BEAUCASTEL',
+      nomDuVin: 'Château de Beaucastel Châteauneuf-du-Pape',
+      millesime: null,
+    }
+  );
+
+  const res = backfillCellarFromVinsCsv(cellar, text);
+  assert.equal(res.winesMatched, 3);
+  assert.equal(res.vintagesFilled, 3);
+  assert.equal(res.slotsUpdated, 2);
+
+  const tissot = res.data.wines.find((w) => w.idVin === '70f99a71-3d71-4882-ba9d-8c88fec84c56')!;
+  assert.equal(tissot.nom, 'Bénédicte & Stéphane Tissot Arbois D.D.');
+  assert.equal(tissot.millesime, 2022);
+  assert.equal(tissot.producteur, 'Domaine André et Mireille Tissot');
+  assert.equal(tissot.region, 'Jura');
+  assert.equal(tissot.appellation, 'Arbois');
+  assert.equal(tissot.degreAlcool, 12.5);
+  assert.equal(tissot.estimation, 28);
+  assert.equal(tissot.photoUrl, 'data:image/jpeg;base64,KEEPME');
+  assert.equal(tissot.aiEnriched, true);
+  assert.equal(tissot.aiStyleNotes, 'Note IA existante à préserver.');
+
+  const beaucastel = res.data.wines.find((w) => w.idVin === 'STUB-BEAUCASTEL')!;
+  assert.equal(beaucastel.millesime, 2017);
+  assert.equal(beaucastel.apogee, '2023/2035');
+  assert.equal(beaucastel.degreAlcool, 14.5);
+
+  const fleur = res.data.wines.find((w) => w.idVin === 'STUB-FLEUR-AMBIGU')!;
+  assert.equal(fleur.millesime, null);
+
+  const bartschi = res.data.wines.find((w) => w.idVin === 'STUB-BARTSCHI-BLANC')!;
+  assert.equal(bartschi.millesime, 2020);
+  assert.equal(bartschi.cepages, 'Chardonnay');
+
+  assert.equal(res.data.slots[0].millesime, 2022);
+  assert.equal(res.data.slots[0].nomDuVin, 'Bénédicte & Stéphane Tissot Arbois D.D.');
+  assert.equal(res.data.slots[1].millesime, 2017);
+});
+
+test('importPlocFiles merge mode preserves existing photo and AI fields while filling missing millesime', () => {
+  const existing = createEmptyCellar();
+  existing.wines.push({
+    idVin: '93ded1a2',
+    idContact: '',
+    nom: 'Ad augusta',
+    millesime: null,
+    couleur: 'Rouge',
+    stock: 5,
+    stockEnCave: 5,
+    producteur: '',
+    pays: '',
+    region: '',
+    appellation: '',
+    cepages: '',
+    formatBouteille: '75 cl',
+    classement: '',
+    cuvee: '',
+    degreAlcool: null,
+    reference: '',
+    tags: '',
+    apogee: '2024 - 2030',
+    tempService: '16°C',
+    estimation: 42,
+    note: null,
+    commentaires: 'Ma note perso',
+    idDocument: '',
+    idDocumentCouverture: '',
+    photoUrl: 'data:image/jpeg;base64,PHOTO1',
+    photoSource: 'web',
+    aiEnriched: true,
+    aiStyleNotes: 'Note IA',
+  });
+
+  const buf = fs.readFileSync('public/assets/aistudio/Vins__2__380c49f9.csv');
+  const { text } = decodeCsvBytes(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  const { data } = importPlocFiles(existing, { vinsCsv: text, mode: 'merge' });
+  const ad = data.wines.find((w) => w.idVin === '93ded1a2')!;
+  assert.equal(ad.millesime, 2015);
+  assert.equal(ad.appellation, 'Saint-Émilion Grand Cru');
+  assert.equal(ad.cepages, '75% Merlot, 25% Cabernet Franc');
+  assert.equal(ad.photoUrl, 'data:image/jpeg;base64,PHOTO1');
+  assert.equal(ad.aiEnriched, true);
+  assert.equal(ad.apogee, '2024 - 2030');
+  assert.equal(ad.estimation, 42);
+  assert.equal(ad.commentaires, 'Ma note perso');
 });

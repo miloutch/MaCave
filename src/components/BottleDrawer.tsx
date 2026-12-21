@@ -9,6 +9,7 @@ import {
   MapPin,
   Minus,
   Camera,
+  ImagePlus,
 } from 'lucide-react';
 import type { CellarSlot, Producer, Wine } from '../types/cellar';
 import { getMaturityStatus, MATURITY_LABELS } from '../utils/plocParser';
@@ -19,27 +20,35 @@ import { WineBottleThumb } from './WineBottleThumb';
 interface BottleDrawerProps {
   wine: Wine | null;
   slot: CellarSlot | null;
+  matchingSlotCount?: number;
+  matchingZonesSummary?: string;
   producer?: Producer;
   onClose: () => void;
+  onLocateInRacks?: (wine: Wine) => void;
   onConsume: (wine: Wine, slot?: CellarSlot) => void;
   onStartMove: (slot: CellarSlot) => void;
   onEnrich: (wine: Wine) => void;
   onEdit: (wine: Wine) => void;
   onDelete: (wine: Wine) => void;
-  onUpdatePhoto: (wine: Wine, photoUrl: string) => void;
+  onUpdatePhoto: (wine: Wine, photoUrl: string, photoSource?: 'manual' | 'web' | 'studio', photoSourceDomain?: string) => void;
+  onOpenRealPhotoPicker: (wine: Wine) => void;
 }
 
 export function BottleDrawer({
   wine,
   slot,
+  matchingSlotCount = 0,
+  matchingZonesSummary,
   producer,
   onClose,
+  onLocateInRacks,
   onConsume,
   onStartMove,
   onEnrich,
   onEdit,
   onDelete,
   onUpdatePhoto,
+  onOpenRealPhotoPicker,
 }: BottleDrawerProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -67,7 +76,7 @@ export function BottleDrawer({
     if (!file) return;
     try {
       const dataUrl = await readImageAsDataUrl(file, 900);
-      onUpdatePhoto(wine, dataUrl);
+      onUpdatePhoto(wine, dataUrl, 'manual', undefined);
     } catch {
       // silent
     }
@@ -149,6 +158,25 @@ export function BottleDrawer({
                 Note {String(wine.note).replace('.', ',')}/20
               </p>
             )}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2.5">
+              <button
+                type="button"
+                onClick={() => onOpenRealPhotoPicker(wine)}
+                className="text-[11px] font-medium text-[#d9bd86] hover:text-[#f4efe8] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {wine.photoSource === 'web'
+                    ? 'Changer la vraie étiquette'
+                    : 'Trouver la vraie photo'}
+                </span>
+              </button>
+              {wine.photoSource === 'web' && wine.photoSourceDomain && (
+                <span className="text-[10px] text-[#786c61] truncate max-w-[140px]">
+                  Source : {wine.photoSourceDomain}
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -156,15 +184,34 @@ export function BottleDrawer({
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
           {/* Location & stock row */}
           <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/[0.06] text-xs">
-            <div className="flex items-center gap-2 text-[#e6dfd5]">
-              <MapPin className="w-3.5 h-3.5 text-[#c9a86c] shrink-0" aria-hidden="true" />
-              <span className="font-mono tabular-nums">
-                {slot
-                  ? `${slot.zoneName} · L${slot.ligne} C${slot.colonne}`
-                  : 'Non placé sur le plan'}
-              </span>
-            </div>
-            <div className="text-[#9e9286] tabular-nums">
+            {onLocateInRacks && matchingSlotCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => onLocateInRacks(wine)}
+                className="flex items-center gap-2 text-[#e3c994] hover:text-[#f4efe8] text-left transition-colors cursor-pointer min-w-0"
+              >
+                <MapPin className="w-3.5 h-3.5 text-[#c9a86c] shrink-0" aria-hidden="true" />
+                <span className="font-mono tabular-nums truncate">
+                  {matchingZonesSummary
+                    ? matchingZonesSummary
+                    : slot
+                      ? `${slot.zoneName} · L${slot.ligne} C${slot.colonne}`
+                      : 'Localiser dans les casiers'}
+                </span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-2 text-[#e6dfd5] min-w-0">
+                <MapPin className="w-3.5 h-3.5 text-[#c9a86c] shrink-0" aria-hidden="true" />
+                <span className="font-mono tabular-nums truncate">
+                  {matchingZonesSummary
+                    ? matchingZonesSummary
+                    : slot
+                      ? `${slot.zoneName} · L${slot.ligne} C${slot.colonne}`
+                      : 'Non placé sur le plan'}
+                </span>
+              </div>
+            )}
+            <div className="text-[#9e9286] tabular-nums shrink-0">
               Stock <strong className="text-[#f4efe8] font-mono ml-1">{wine.stock}</strong>
             </div>
           </div>
@@ -288,6 +335,19 @@ export function BottleDrawer({
 
         {/* Sticky action bar */}
         <div className="p-4 md:p-5 border-t border-white/[0.06] bg-[#0e0c0b] space-y-2.5">
+          {onLocateInRacks && matchingSlotCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onLocateInRacks(wine)}
+              className="w-full min-h-[42px] flex items-center justify-center gap-2 rounded-full border border-[#c9a86c]/55 bg-[#241c13] hover:bg-[#31261a] text-[#e3c994] text-sm font-medium transition-colors cursor-pointer"
+            >
+              <MapPin className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                Localiser dans les casiers ({matchingSlotCount})
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             disabled={wine.stock <= 0}

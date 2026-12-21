@@ -73,7 +73,15 @@ export async function saveCellarData(data: CellarData): Promise<void> {
   }
 
   try {
-    localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(data));
+    const slim: CellarData = {
+      ...data,
+      wines: data.wines.map((w) =>
+        w.photoUrl && w.photoUrl.startsWith('data:image/') && w.photoUrl.length > 16_000
+          ? { ...w, photoUrl: undefined, photoSource: undefined }
+          : w
+      ),
+    };
+    localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(slim));
   } catch (err) {
     console.warn('Impossible de sauvegarder localement :', err);
   }

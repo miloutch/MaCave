@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Plus,
   Settings2,
@@ -11,14 +11,17 @@ import {
   Sparkles,
   Loader2,
   Thermometer,
+  ImagePlus,
+  PieChart as PieChartIcon,
 } from 'lucide-react';
-import type { CellarSlot, CellarZone, UnplacedBottle, Wine } from '../types/cellar';
+import type { CellarSlot, CellarZone, UnplacedBottle, Wine, WineColor } from '../types/cellar';
 import { getMaturityStatus, MATURITY_LABELS } from '../utils/plocParser';
 import { WINE_COLORS, WINE_COLOR_TOKENS } from '../utils/wineTheme';
 import { formatShortVintage, RACK_CAPSULE_STYLES } from '../utils/winePhoto';
 import { WineBottleThumb } from './WineBottleThumb';
+import { CavePieOverview } from './CavePieOverview';
 
-export type CaveViewMode = 'rack' | 'grid';
+export type CaveViewMode = 'rack' | 'grid' | 'pie';
 
 interface CaveViewProps {
   zones: CellarZone[];
@@ -33,6 +36,9 @@ interface CaveViewProps {
   incompleteCount: number;
   batchRunning: boolean;
   batchProgress: { done: number; total: number } | null;
+  missingRealPhotosCount: number;
+  photoBatchRunning: boolean;
+  photoBatchProgress: { done: number; total: number } | null;
   onChangeViewMode: (mode: CaveViewMode) => void;
   onSelectZone: (zoneName: string) => void;
   onOpenNewZone: () => void;
@@ -44,6 +50,8 @@ interface CaveViewProps {
   onCancelPlaceUnplaced: () => void;
   onClearHighlight: () => void;
   onRunBatchEnrich: () => void;
+  onRunBatchPhotos: () => void;
+  onFilterWinesByZoneColor?: (zoneName: string, color?: WineColor) => void;
 }
 
 export function CaveView({
@@ -59,6 +67,9 @@ export function CaveView({
   incompleteCount,
   batchRunning,
   batchProgress,
+  missingRealPhotosCount,
+  photoBatchRunning,
+  photoBatchProgress,
   onChangeViewMode,
   onSelectZone,
   onOpenNewZone,
@@ -70,9 +81,12 @@ export function CaveView({
   onCancelPlaceUnplaced,
   onClearHighlight,
   onRunBatchEnrich,
+  onRunBatchPhotos,
+  onFilterWinesByZoneColor,
 }: CaveViewProps) {
   const [showUnplacedTray, setShowUnplacedTray] = useState(false);
   const [hoveredSlot, setHoveredSlot] = useState<CellarSlot | null>(null);
+  const firstHighlightedRef = useRef<HTMLButtonElement | null>(null);
 
   const activeZone = useMemo(
     () => zones.find((z) => z.nom === activeZoneName) ?? zones[0] ?? null,
@@ -99,10 +113,51 @@ export function CaveView({
   }, [activeZone, zoneSlotsMap]);
 
   const highlightedWine = highlightedWineId ? winesById.get(highlightedWineId) ?? null : null;
+  const highlightedSlotsAll = useMemo(
+    () => (highlightedWineId ? slots.filter((s) => s.idVin === highlightedWineId) : []),
+    [slots, highlightedWineId]
+  );
+  const highlightedZonesSummary = useMemo(() => {
+    const map = new Map<string, CellarSlot[]>();
+    for (const s of highlightedSlotsAll) {
+      const list = map.get(s.zoneName) ?? [];
+      list.push(s);
+      map.set(s.zoneName, list);
+    }
+    return Array.from(map.entries()).map(([zoneName, list]) => ({
+      zoneName,
+      slots: list.sort((a, b) => a.ligne - b.ligne || a.colonne - b.colonne),
+    }));
+  }, [highlightedSlotsAll]);
+  const highlightedSlotsInActiveZone = useMemo(
+    () =>
+      activeZone
+        ? highlightedSlotsAll
+            .filter((s) => s.zoneName === activeZone.nom)
+            .sort((a, b) => a.ligne - b.ligne || a.colonne - b.colonne)
+        : [],
+    [highlightedSlotsAll, activeZone]
+  );
+
   const placingItem = placingUnplacedId
     ? unplaced.find((u) => u.id === placingUnplacedId) ?? null
     : null;
   const isRelocatingMode = Boolean(movingSlot || placingItem);
+  const isSpotlightActive = Boolean(highlightedWine && !isRelocatingMode);
+
+  // Reset stale hover preview and smoothly scroll the first highlighted bottle into view when jumping from Vins -> Cave
+  useEffect(() => {
+    setHoveredSlot(null);
+    if (!isSpotlightActive || viewMode === 'pie') return;
+    const timer = window.setTimeout(() => {
+      firstHighlightedRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+        inline: 'center',
+      });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [isSpotlightActive, highlightedWineId, activeZoneName, viewMode]);
 
   // Pick first occupied bottle in zone as calm default preview if nothing hovered/highlighted
   const firstOccupiedSlot = useMemo(() => {
@@ -120,7 +175,7 @@ export function CaveView({
     hoveredSlot && hoveredSlot.zoneName === activeZone?.nom
       ? hoveredSlot
       : highlightedWine
-        ? Array.from(zoneSlotsMap.values()).find((s) => s.idVin === highlightedWine.idVin) ?? null
+        ? highlightedSlotsInActiveZone[0] ?? null
         : firstOccupiedSlot;
   const previewWine = previewSlot
     ? winesById.get(previewSlot.idVin) ?? null
@@ -132,10 +187,14 @@ export function CaveView({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-1.5">
           <h1 className="font-serif text-3xl md:text-[40px] font-medium text-[#f4efe8] tracking-tight leading-none">
-            {activeZone ? activeZone.nom : 'Plan de cave'}
+            {viewMode === 'pie' ? 'Casiers en camembert' : activeZone ? activeZone.nom : 'Plan de cave'}
           </h1>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#9e9286] tabular-nums">
-            {activeZone ? (
+            {viewMode === 'pie' ? (
+              <span className="text-xs sm:text-sm">
+                {zones.length} {zones.length > 1 ? 'casiers' : 'casier'} · {slots.length} bouteilles placées
+              </span>
+            ) : activeZone ? (
               <>
                 <span className="font-mono text-xs text-[#c9a86c]">
                   {zoneStats.occupied} / {zoneStats.capacity}
@@ -167,7 +226,7 @@ export function CaveView({
 
         {/* Right minimalist controls: zone switch + Rack/Grille toggle + manage */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {zones.length > 1 && (
+          {zones.length > 1 && viewMode !== 'pie' && (
             <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.03] border border-white/[0.06] overflow-x-auto max-w-full">
               {zones.map((z) => {
                 const count = slots.filter((s) => s.zoneName === z.nom).length;
@@ -190,7 +249,7 @@ export function CaveView({
             </div>
           )}
 
-          {/* Rack (default) | Grille mode segmented toggle */}
+          {/* Rack (default) | Grille | Camembert mode segmented toggle */}
           <div
             role="group"
             aria-label="Mode d’affichage de la cave"
@@ -222,10 +281,23 @@ export function CaveView({
               <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Grille</span>
             </button>
+            <button
+              type="button"
+              onClick={() => onChangeViewMode('pie')}
+              aria-pressed={viewMode === 'pie'}
+              className={`min-h-[32px] px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                viewMode === 'pie'
+                  ? 'bg-[#26201a] text-[#e3c994] shadow-sm'
+                  : 'text-[#8e8276] hover:text-[#e6dfd5]'
+              }`}
+            >
+              <PieChartIcon className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Camembert</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            {activeZone && (
+            {activeZone && viewMode !== 'pie' && (
               <button
                 type="button"
                 onClick={() => onOpenEditZone(activeZone)}
@@ -247,6 +319,33 @@ export function CaveView({
           </div>
         </div>
       </div>
+
+      {/* Subtle real bottle label photo auto-fetch bar */}
+      {(missingRealPhotosCount > 0 || photoBatchRunning) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-white/[0.08] bg-[#14110e] text-xs">
+          <div className="flex items-center gap-2 text-[#d4cabd]">
+            <ImagePlus className="w-3.5 h-3.5 text-[#c9a86c] shrink-0" aria-hidden="true" />
+            <span>
+              {photoBatchRunning && photoBatchProgress
+                ? `Récupération des vraies étiquettes… ${photoBatchProgress.done} / ${photoBatchProgress.total} bouteilles traitées.`
+                : `${missingRealPhotosCount} ${missingRealPhotosCount > 1 ? 'bouteilles n’ont pas' : 'bouteille n’a pas'} encore leur vraie photo d’étiquette.`}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={photoBatchRunning}
+            onClick={onRunBatchPhotos}
+            className="min-h-[30px] px-3.5 rounded-full bg-[#c9a86c]/15 hover:bg-[#c9a86c]/25 border border-[#c9a86c]/40 disabled:opacity-50 text-[#e3c994] font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+          >
+            {photoBatchRunning ? (
+              <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+            ) : (
+              <ImagePlus className="w-3 h-3" aria-hidden="true" />
+            )}
+            <span>{photoBatchRunning ? 'En cours…' : 'Récupérer les vraies photos'}</span>
+          </button>
+        </div>
+      )}
 
       {/* Subtle incomplete-wines AI completion bar when imported data has missing fields */}
       {incompleteCount > 0 && (
@@ -325,23 +424,71 @@ export function CaveView({
       {highlightedWine && !isRelocatingMode && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-white/[0.03] border border-[#c9a86c]/35 text-sm"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#1d1711] border border-[#c9a86c]/55 text-sm shadow-lg"
         >
-          <div className="flex items-center gap-2.5 text-[#f4efe8]">
-            <MapPin className="w-4 h-4 text-[#c9a86c] shrink-0" aria-hidden="true" />
-            <span>
-              Localisation : <strong>{highlightedWine.nom}</strong>
-              {highlightedWine.millesime ? ` ${highlightedWine.millesime}` : ''}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[#f4efe8] min-w-0">
+            <MapPin className="w-4 h-4 text-[#e3c994] shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              <strong>{highlightedWine.nom}</strong>
+              {highlightedWine.millesime ? (
+                <span className="font-mono text-xs text-[#d9bd86] ml-1.5">
+                  {highlightedWine.millesime}
+                </span>
+              ) : null}
             </span>
+            <span className="text-xs text-[#c9a86c] tabular-nums">
+              {highlightedSlotsInActiveZone.length}{' '}
+              {highlightedSlotsInActiveZone.length > 1 ? 'bouteilles' : 'bouteille'} ici
+              {highlightedSlotsInActiveZone.length > 0 && (
+                <span className="text-[#9e9286] font-mono ml-1.5">
+                  ({highlightedSlotsInActiveZone.slice(0, 6).map((s) => `L${s.ligne}C${s.colonne}`).join(', ')}
+                  {highlightedSlotsInActiveZone.length > 6 ? '…' : ''})
+                </span>
+              )}
+            </span>
+
+            {highlightedZonesSummary.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                {highlightedZonesSummary.map((item) => {
+                  const isCurrent = item.zoneName === activeZone?.nom;
+                  return (
+                    <button
+                      key={item.zoneName}
+                      type="button"
+                      onClick={() => onSelectZone(item.zoneName)}
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer tabular-nums ${
+                        isCurrent
+                          ? 'bg-[#c9a86c]/20 border-[#c9a86c]/60 text-[#e3c994]'
+                          : 'bg-white/[0.04] border-white/[0.1] text-[#bdb2a5] hover:text-[#f4efe8]'
+                      }`}
+                    >
+                      {item.zoneName} ({item.slots.length})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={onClearHighlight}
-            className="text-xs text-[#9e9286] hover:text-[#f4efe8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
-          >
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
-            Effacer
-          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {highlightedSlotsInActiveZone[0] && (
+              <button
+                type="button"
+                onClick={() => onClickOccupiedSlot(highlightedSlotsInActiveZone[0])}
+                className="min-h-[30px] px-3 rounded-full border border-[#c9a86c]/45 bg-[#c9a86c]/12 hover:bg-[#c9a86c]/20 text-xs text-[#e3c994] font-medium whitespace-nowrap cursor-pointer"
+              >
+                Fiche
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClearHighlight}
+              className="min-h-[30px] px-2.5 rounded-full text-xs text-[#bdb2a5] hover:text-[#f4efe8] hover:bg-white/[0.05] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+              Tout afficher
+            </button>
+          </div>
         </div>
       )}
 
@@ -381,7 +528,25 @@ export function CaveView({
       )}
 
       {/* Main cellar view */}
-      {activeZone ? (
+      {zones.length > 0 && viewMode === 'pie' ? (
+        <CavePieOverview
+          cellar={{
+            version: 1,
+            updatedAt: '',
+            wines: Array.from(winesById.values()),
+            producers: [],
+            zones,
+            slots,
+            unplaced,
+            consumed: [],
+          }}
+          onOpenZoneRack={(zoneName) => {
+            onSelectZone(zoneName);
+            onChangeViewMode('rack');
+          }}
+          onFilterByZoneColor={onFilterWinesByZoneColor}
+        />
+      ) : activeZone ? (
         viewMode === 'rack' ? (
           /* ===== MODE RACK À BOUTEILLES COMPACT (INSPIRATION PLOC) ===== */
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,max-content)_minmax(320px,380px)] lg:justify-center gap-6 lg:gap-8 items-start">
@@ -422,6 +587,11 @@ export function CaveView({
                             const cap = RACK_CAPSULE_STYLES[wine.couleur];
                             const maturity = getMaturityStatus(wine.apogee);
                             const isHighlighted = highlightedWineId === wine.idVin;
+                            const isFirstHighlighted =
+                              isHighlighted &&
+                              highlightedSlotsInActiveZone[0]?.ligne === slot.ligne &&
+                              highlightedSlotsInActiveZone[0]?.colonne === slot.colonne;
+                            const isDimmed = isSpotlightActive && !isHighlighted;
                             const isBeingMoved =
                               movingSlot?.zoneName === slot.zoneName &&
                               movingSlot.ligne === slot.ligne &&
@@ -433,6 +603,7 @@ export function CaveView({
                                 className="rack-cubby rounded-lg h-[48px] sm:h-[56px] flex items-center justify-center relative"
                               >
                                 <button
+                                  ref={isFirstHighlighted ? firstHighlightedRef : undefined}
                                   type="button"
                                   onClick={() => onClickOccupiedSlot(slot)}
                                   onMouseEnter={() => setHoveredSlot(slot)}
@@ -440,17 +611,23 @@ export function CaveView({
                                   aria-label={`${wine.nom} ${wine.millesime ?? ''} (${wine.couleur}), ${activeZone.nom} L${ligne} C${colonne}${
                                     maturity !== 'unknown' ? `, ${MATURITY_LABELS[maturity]}` : ''
                                   }`}
-                                  className={`bottle-end relative w-[38px] h-[38px] sm:w-[44px] sm:h-[44px] rounded-full flex items-center justify-center cursor-pointer ${
-                                    isHighlighted ? 'slot-highlighted' : ''
-                                  } ${isBeingMoved ? 'opacity-40 scale-95' : ''}`}
+                                  className={`bottle-end relative w-[38px] h-[38px] sm:w-[44px] sm:h-[44px] rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
+                                    isHighlighted ? 'slot-highlighted scale-110 ring-2 ring-[#e3c994] z-20' : ''
+                                  } ${isDimmed ? 'opacity-25 scale-[0.9] saturate-50' : ''} ${
+                                    isBeingMoved ? 'opacity-40 scale-95' : ''
+                                  }`}
                                   style={{
                                     background: cap.outerRing,
-                                    boxShadow:
-                                      maturity === 'to_drink'
-                                        ? '0 0 0 1.5px rgba(240, 178, 96, 0.8), 0 4px 10px rgba(0,0,0,0.75)'
-                                        : maturity === 'peak'
-                                          ? '0 0 0 1.5px rgba(201, 168, 108, 0.55), 0 4px 10px rgba(0,0,0,0.75)'
-                                          : '0 0 0 1px rgba(255,255,255,0.08), 0 4px 10px rgba(0,0,0,0.75)',
+                                    ...(isHighlighted
+                                      ? {}
+                                      : {
+                                          boxShadow:
+                                            maturity === 'to_drink'
+                                              ? '0 0 0 1.5px rgba(240, 178, 96, 0.8), 0 4px 10px rgba(0,0,0,0.75)'
+                                              : maturity === 'peak'
+                                                ? '0 0 0 1.5px rgba(201, 168, 108, 0.55), 0 4px 10px rgba(0,0,0,0.75)'
+                                                : '0 0 0 1px rgba(255,255,255,0.08), 0 4px 10px rgba(0,0,0,0.75)',
+                                        }),
                                   }}
                                 >
                                   <span
@@ -652,6 +829,11 @@ export function CaveView({
                           const tok = WINE_COLOR_TOKENS[wine.couleur];
                           const maturity = getMaturityStatus(wine.apogee);
                           const isHighlighted = highlightedWineId === wine.idVin;
+                          const isFirstHighlighted =
+                            isHighlighted &&
+                            highlightedSlotsInActiveZone[0]?.ligne === slot.ligne &&
+                            highlightedSlotsInActiveZone[0]?.colonne === slot.colonne;
+                          const isDimmed = isSpotlightActive && !isHighlighted;
                           const isBeingMoved =
                             movingSlot?.zoneName === slot.zoneName &&
                             movingSlot.ligne === slot.ligne &&
@@ -659,6 +841,7 @@ export function CaveView({
 
                           return (
                             <button
+                              ref={isFirstHighlighted ? firstHighlightedRef : undefined}
                               key={`${ligne}:${colonne}`}
                               type="button"
                               onClick={() => onClickOccupiedSlot(slot)}
@@ -667,7 +850,11 @@ export function CaveView({
                               }`}
                               className={`group relative h-[74px] p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                                 tok.slotBg
-                              } ${tok.slotBorder} ${isHighlighted ? 'slot-highlighted border-[#e3c994]' : ''} ${
+                              } ${tok.slotBorder} ${
+                                isHighlighted
+                                  ? 'slot-highlighted border-[#e3c994] ring-2 ring-[#e3c994] z-20'
+                                  : ''
+                              } ${isDimmed ? 'opacity-25 saturate-50' : ''} ${
                                 isBeingMoved ? 'opacity-45 ring-2 ring-[#c9a86c]' : ''
                               }`}
                             >

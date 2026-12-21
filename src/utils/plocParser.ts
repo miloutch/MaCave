@@ -59,50 +59,178 @@ export function decodeCsvBytes(buffer: ArrayBuffer): { text: string; encoding: s
 
 type ReplacementSpec = string | ((match: string) => string);
 
+const CORRUPTED_CHAR_RE_SRC = '[\\uFFFD\\u2019]';
+
+function matchCase(source: string, target: string): string {
+  if (!source) return target;
+  const letters = source.replace(/[^a-zA-ZÀ-ÿ]/g, '');
+  if (letters.length > 1 && letters === letters.toUpperCase()) {
+    return target.toUpperCase();
+  }
+  if (source[0] === source[0].toUpperCase() && source[0] !== source[0].toLowerCase()) {
+    return target[0].toUpperCase() + target.slice(1);
+  }
+  return target;
+}
+
 const FRENCH_WINE_REPLACEMENT_FIXES: Array<[RegExp, ReplacementSpec]> = [
-  [/Cht\uFFFDau|Ch\uFFFDteau/gi, (m) => (m[0] === 'C' ? 'Château' : 'château')],
-  [/Saint-\uFFFDmilion/gi, 'Saint-Émilion'],
-  [/Saint-Est\uFFFDphe/gi, 'Saint-Estèphe'],
-  [/M\uFFFDdoc/gi, 'Médoc'],
-  [/Pessac-L\uFFFDognan/gi, 'Pessac-Léognan'],
-  [/Rh\uFFFDne/gi, 'Rhône'],
-  [/C\uFFFDtes/g, 'Côtes'],
-  [/c\uFFFDtes/g, 'côtes'],
-  [/C\uFFFDte/g, 'Côte'],
-  [/c\uFFFDte/g, 'côte'],
-  [/Ros\uFFFD/g, 'Rosé'],
-  [/ros\uFFFD/g, 'rosé'],
-  [/Cr\uFFFDmant/gi, 'Crémant'],
-  [/Cuv\uFFFD[e]?\b/gi, 'Cuvée'],
-  [/Apog\uFFFDe/gi, 'Apogée'],
-  [/Mill\uFFFDsime/gi, 'Millésime'],
-  [/R\uFFFDgion/gi, 'Région'],
-  [/C\uFFFDpage/gi, 'Cépage'],
-  [/Degr\uFFFD/gi, 'Degré'],
-  [/R\uFFFDf\uFFFDrence/gi, 'Référence'],
-  [/Compl\uFFFDment/gi, 'Complément'],
-  [/T\uFFFDl\uFFFDphone/gi, 'Téléphone'],
-  [/T\uFFFD de service/gi, 'T° de service'],
-  [/S\uFFFDgla/gi, 'Ségla'],
-  [/R\uFFFDserve/gi, 'Réserve'],
+  [new RegExp(`\\b(?:Cht|Ch)${CORRUPTED_CHAR_RE_SRC}t?eau\\b`, 'gi'), (m) => matchCase(m, 'château')],
+  [new RegExp(`\\bCht${CORRUPTED_CHAR_RE_SRC}au\\b`, 'gi'), (m) => matchCase(m, 'château')],
+  [new RegExp(`\\bCh${CORRUPTED_CHAR_RE_SRC}teauneuf\\b`, 'gi'), (m) => matchCase(m, 'châteauneuf')],
+  [new RegExp(`Saint-${CORRUPTED_CHAR_RE_SRC}milion`, 'gi'), (m) => (m === m.toUpperCase() ? 'SAINT-ÉMILION' : 'Saint-Émilion')],
+  [new RegExp(`Saint-Est${CORRUPTED_CHAR_RE_SRC}phe`, 'gi'), (m) => (m === m.toUpperCase() ? 'SAINT-ESTÈPHE' : 'Saint-Estèphe')],
+  [new RegExp(`\\bM${CORRUPTED_CHAR_RE_SRC}doc\\b`, 'gi'), (m) => matchCase(m, 'médoc')],
+  [new RegExp(`Pessac-L${CORRUPTED_CHAR_RE_SRC}ognan`, 'gi'), (m) => (m === m.toUpperCase() ? 'PESSAC-LÉOGNAN' : 'Pessac-Léognan')],
+  [new RegExp(`\\bRh${CORRUPTED_CHAR_RE_SRC}ne\\b`, 'gi'), (m) => matchCase(m, 'rhône')],
+  [new RegExp(`\\bC${CORRUPTED_CHAR_RE_SRC}tes\\b`, 'gi'), (m) => matchCase(m, 'côtes')],
+  [new RegExp(`\\bC${CORRUPTED_CHAR_RE_SRC}te\\b`, 'gi'), (m) => matchCase(m, 'côte')],
+  [new RegExp(`\\bRos${CORRUPTED_CHAR_RE_SRC}(?=$|[^a-zA-ZÀ-ÿ])`, 'gi'), (m) => matchCase(m, 'rosé')],
+  [new RegExp(`\\bCr${CORRUPTED_CHAR_RE_SRC}mant\\b`, 'gi'), (m) => matchCase(m, 'crémant')],
+  [new RegExp(`\\bCuv${CORRUPTED_CHAR_RE_SRC}e?(?=$|[^a-zA-ZÀ-ÿ])`, 'gi'), (m) => matchCase(m, 'cuvée')],
+  [new RegExp(`\\bApog${CORRUPTED_CHAR_RE_SRC}e\\b`, 'gi'), (m) => matchCase(m, 'apogée')],
+  [new RegExp(`\\bMill${CORRUPTED_CHAR_RE_SRC}sime`, 'gi'), (m) => matchCase(m, 'millésime')],
+  [new RegExp(`\\bR${CORRUPTED_CHAR_RE_SRC}gion`, 'gi'), (m) => matchCase(m, 'région')],
+  [new RegExp(`\\bC${CORRUPTED_CHAR_RE_SRC}page`, 'gi'), (m) => matchCase(m, 'cépage')],
+  [new RegExp(`\\bDegr${CORRUPTED_CHAR_RE_SRC}(?=$|[^a-zA-ZÀ-ÿ])`, 'gi'), (m) => matchCase(m, 'degré')],
+  [new RegExp(`\\bR${CORRUPTED_CHAR_RE_SRC}f${CORRUPTED_CHAR_RE_SRC}rence`, 'gi'), (m) => matchCase(m, 'référence')],
+  [new RegExp(`\\bCompl${CORRUPTED_CHAR_RE_SRC}ment`, 'gi'), (m) => matchCase(m, 'complément')],
+  [new RegExp(`\\bT${CORRUPTED_CHAR_RE_SRC}l${CORRUPTED_CHAR_RE_SRC}phone`, 'gi'), (m) => matchCase(m, 'téléphone')],
+  [/\bT\uFFFD de service/gi, 'T° de service'],
+  [new RegExp(`\\bS${CORRUPTED_CHAR_RE_SRC}gla\\b`, 'gi'), (m) => matchCase(m, 'ségla')],
+  [new RegExp(`\\bR${CORRUPTED_CHAR_RE_SRC}serve\\b`, 'gi'), (m) => matchCase(m, 'réserve')],
+  [new RegExp(`\\bS${CORRUPTED_CHAR_RE_SRC}lection`, 'gi'), (m) => matchCase(m, 'sélection')],
   [/Grand Cr\uFFFD/gi, 'Grand Cru'],
-  [/Premi\uFFFDre/gi, 'Première'],
-  [/Montr\uFFFD/gi, 'Montré'],
-  [/Tonner\uFFFD/gi, 'Tonnerre'],
-  [/Br\uFFFDl\uFFFD/gi, 'Brûlé'],
-  [/Ch\uFFFDteauneuf/gi, 'Châteauneuf'],
-  [/Vall\uFFFDe/gi, 'Vallée'],
-  [/Bourg\uFFFDgne/gi, 'Bourgogne'],
+  [new RegExp(`\\bPremi${CORRUPTED_CHAR_RE_SRC}re\\b`, 'gi'), (m) => matchCase(m, 'première')],
+  [new RegExp(`\\bDerri${CORRUPTED_CHAR_RE_SRC}re\\b`, 'gi'), (m) => matchCase(m, 'derrière')],
+  [new RegExp(`\\bRivi${CORRUPTED_CHAR_RE_SRC}re\\b`, 'gi'), (m) => matchCase(m, 'rivière')],
+  [new RegExp(`\\bLumi${CORRUPTED_CHAR_RE_SRC}re\\b`, 'gi'), (m) => matchCase(m, 'lumière')],
+  [new RegExp(`\\bP${CORRUPTED_CHAR_RE_SRC}re\\b`, 'gi'), (m) => matchCase(m, 'père')],
+  [new RegExp(`\\bM${CORRUPTED_CHAR_RE_SRC}re\\b`, 'gi'), (m) => matchCase(m, 'mère')],
+  [new RegExp(`\\bFr${CORRUPTED_CHAR_RE_SRC}res?\\b`, 'gi'), (m) => matchCase(m, m.toLowerCase().endsWith('s') ? 'frères' : 'frère')],
+  [new RegExp(`\\bCh${CORRUPTED_CHAR_RE_SRC}ne\\b`, 'gi'), (m) => matchCase(m, 'chêne')],
+  [/\bMontr\uFFFD/gi, (m) => matchCase(m, 'montré')],
+  [/\bTonner\uFFFD/gi, (m) => matchCase(m, 'tonnerre')],
+  [new RegExp(`\\bBr${CORRUPTED_CHAR_RE_SRC}l${CORRUPTED_CHAR_RE_SRC}`, 'gi'), (m) => matchCase(m, 'brûlé')],
+  [new RegExp(`\\bVall${CORRUPTED_CHAR_RE_SRC}e\\b`, 'gi'), (m) => matchCase(m, 'vallée')],
+  [/\bBourg\uFFFDgne\b/gi, (m) => matchCase(m, 'bourgogne')],
+  [new RegExp(`\\bM${CORRUPTED_CHAR_RE_SRC}con\\b`, 'gi'), (m) => matchCase(m, 'mâcon')],
+  [new RegExp(`\\b(?:E|${CORRUPTED_CHAR_RE_SRC})ch${CORRUPTED_CHAR_RE_SRC}zeaux\\b`, 'gi'), (m) => matchCase(m, 'échézeaux')],
+  [new RegExp(`\\bLa T${CORRUPTED_CHAR_RE_SRC}che\\b`, 'gi'), (m) => (m === m.toUpperCase() ? 'LA TÂCHE' : 'La Tâche')],
+  [new RegExp(`\\bS${CORRUPTED_CHAR_RE_SRC}millon\\b`, 'gi'), (m) => matchCase(m, 'sémillon')],
+  [new RegExp(`\\bMourv${CORRUPTED_CHAR_RE_SRC}dre\\b`, 'gi'), (m) => matchCase(m, 'mourvèdre')],
+  [new RegExp(`\\bGew${CORRUPTED_CHAR_RE_SRC}rztraminer\\b`, 'gi'), (m) => matchCase(m, 'gewürztraminer')],
+  // Common French winemaker first names & terms often affected by lost UTF-8 bytes
+  [new RegExp(`\\bB${CORRUPTED_CHAR_RE_SRC}n${CORRUPTED_CHAR_RE_SRC}dicte\\b`, 'gi'), (m) => matchCase(m, 'bénédicte')],
+  [new RegExp(`\\bSt${CORRUPTED_CHAR_RE_SRC}phane\\b`, 'gi'), (m) => matchCase(m, 'stéphane')],
+  [new RegExp(`\\bFr${CORRUPTED_CHAR_RE_SRC}d${CORRUPTED_CHAR_RE_SRC}ric\\b`, 'gi'), (m) => matchCase(m, 'frédéric')],
+  [new RegExp(`\\bS${CORRUPTED_CHAR_RE_SRC}bastien\\b`, 'gi'), (m) => matchCase(m, 'sébastien')],
+  [new RegExp(`\\bJ${CORRUPTED_CHAR_RE_SRC}r${CORRUPTED_CHAR_RE_SRC}me\\b`, 'gi'), (m) => matchCase(m, 'jérôme')],
+  [new RegExp(`\\bH${CORRUPTED_CHAR_RE_SRC}l${CORRUPTED_CHAR_RE_SRC}ne\\b`, 'gi'), (m) => matchCase(m, 'hélène')],
+  [new RegExp(`\\bVal${CORRUPTED_CHAR_RE_SRC}rie\\b`, 'gi'), (m) => matchCase(m, 'valérie')],
+  [new RegExp(`\\bCl${CORRUPTED_CHAR_RE_SRC}ment\\b`, 'gi'), (m) => matchCase(m, 'clément')],
+  [new RegExp(`\\bC${CORRUPTED_CHAR_RE_SRC}line\\b`, 'gi'), (m) => matchCase(m, 'céline')],
+  [new RegExp(`\\bG${CORRUPTED_CHAR_RE_SRC}rard\\b`, 'gi'), (m) => matchCase(m, 'gérard')],
+  [new RegExp(`\\bAm${CORRUPTED_CHAR_RE_SRC}lie\\b`, 'gi'), (m) => matchCase(m, 'amélie')],
+  [new RegExp(`\\bAur${CORRUPTED_CHAR_RE_SRC}lien?\\b`, 'gi'), (m) => matchCase(m, m.toLowerCase().endsWith('n') ? 'aurélien' : 'aurélie')],
+  [new RegExp(`\\bV${CORRUPTED_CHAR_RE_SRC}ronique\\b`, 'gi'), (m) => matchCase(m, 'véronique')],
+  [new RegExp(`\\bB${CORRUPTED_CHAR_RE_SRC}atrice\\b`, 'gi'), (m) => matchCase(m, 'béatrice')],
+  [new RegExp(`\\bR${CORRUPTED_CHAR_RE_SRC}mi\\b`, 'gi'), (m) => matchCase(m, 'rémi')],
+  [new RegExp(`\\bR${CORRUPTED_CHAR_RE_SRC}my\\b`, 'gi'), (m) => matchCase(m, 'rémy')],
+  [new RegExp(`\\bL${CORRUPTED_CHAR_RE_SRC}o\\b`, 'gi'), (m) => matchCase(m, 'léo')],
+  [new RegExp(`\\bTh${CORRUPTED_CHAR_RE_SRC}o\\b`, 'gi'), (m) => matchCase(m, 'théo')],
+  [new RegExp(`\\bAndr${CORRUPTED_CHAR_RE_SRC}(?=$|[^a-zA-ZÀ-ÿ])`, 'gi'), (m) => matchCase(m, 'andré')],
+  [new RegExp(`\\bRen${CORRUPTED_CHAR_RE_SRC}(?=$|[^a-zA-ZÀ-ÿ])`, 'gi'), (m) => matchCase(m, 'rené')],
+  [new RegExp(`\\bAim${CORRUPTED_CHAR_RE_SRC}(?=$|[^a-zA-ZÀ-ÿ])`, 'gi'), (m) => matchCase(m, 'aimé')],
+  [new RegExp(`\\bF${CORRUPTED_CHAR_RE_SRC}lix\\b`, 'gi'), (m) => matchCase(m, 'félix')],
+  [new RegExp(`\\bN${CORRUPTED_CHAR_RE_SRC}gociant`, 'gi'), (m) => matchCase(m, 'négociant')],
+  [new RegExp(`\\bR${CORRUPTED_CHAR_RE_SRC}coltant`, 'gi'), (m) => matchCase(m, 'récoltant')],
+  [new RegExp(`\\bPropri${CORRUPTED_CHAR_RE_SRC}taire`, 'gi'), (m) => matchCase(m, 'propriétaire')],
+  [new RegExp(`\\bH${CORRUPTED_CHAR_RE_SRC}ritier`, 'gi'), (m) => matchCase(m, 'héritier')],
+  [new RegExp(`\\bM${CORRUPTED_CHAR_RE_SRC}daille`, 'gi'), (m) => matchCase(m, 'médaille')],
+  [new RegExp(`\\bD${CORRUPTED_CHAR_RE_SRC}gustation`, 'gi'), (m) => matchCase(m, 'dégustation')],
+  [new RegExp(`\\bD${CORRUPTED_CHAR_RE_SRC}couverte`, 'gi'), (m) => matchCase(m, 'découverte')],
+  [new RegExp(`\\bG${CORRUPTED_CHAR_RE_SRC}n${CORRUPTED_CHAR_RE_SRC}ration`, 'gi'), (m) => matchCase(m, 'génération')],
+  [new RegExp(`\\bG${CORRUPTED_CHAR_RE_SRC}n${CORRUPTED_CHAR_RE_SRC}ral`, 'gi'), (m) => matchCase(m, 'général')],
+  [new RegExp(`\\bP${CORRUPTED_CHAR_RE_SRC}tillant`, 'gi'), (m) => matchCase(m, 'pétillant')],
+  [new RegExp(`\\bL${CORRUPTED_CHAR_RE_SRC}ger\\b`, 'gi'), (m) => matchCase(m, 'léger')],
+  [new RegExp(`\\bS${CORRUPTED_CHAR_RE_SRC}ve\\b`, 'gi'), (m) => matchCase(m, 'sève')],
+  [new RegExp(`\\bTr${CORRUPTED_CHAR_RE_SRC}s\\b`, 'gi'), (m) => matchCase(m, 'très')],
+  [new RegExp(`\\bAr${CORRUPTED_CHAR_RE_SRC}me`, 'gi'), (m) => matchCase(m, 'arôme')],
   [/(\d)\s*\uFFFD\s*C\b/g, '$1°C'],
   [/\bT\uFFFD\b/g, 'T°'],
-  [/\uFFFD(?=[\s,;:.!?)])/g, 'é'],
-  [/(\w)\uFFFD(\w)/g, '$1’$2'],
 ];
+
+const UNCONDITIONAL_APOSTROPHE_PREFIXES = new Set([
+  'o', 'mc', 'mac', 'sant', 'dell', 'all', 'ca', 'dall', 'nell', 'sull', 'degl', 'grand', 'prud',
+]);
+
+const FRENCH_ELISION_PREFIXES = new Set([
+  'd', 'l', 'j', 'n', 's', 'c', 't', 'm', 'qu', 'jusqu', 'puisqu', 'lorsqu', 'presqu', 'quelqu', 'entr', 'aujourd',
+]);
+
+const ENGLISH_CONTRACTION_WORDS = new Set([
+  'don’t', 'isn’t', 'can’t', 'won’t', 'didn’t', 'doesn’t', 'haven’t', 'hasn’t', 'aren’t', 'wasn’t',
+  'weren’t', 'wouldn’t', 'couldn’t', 'shouldn’t', 'i’m', 'it’s', 'you’re', 'we’re', 'they’re',
+  'that’s', 'let’s', 'he’s', 'she’s', 'who’s', 'what’s', 'there’s',
+]);
+
+const VOWEL_OR_MUTE_H_RE = /^[aeiouyàâäéèêëîïôöùûüœæh]/i;
+const LETTER_UPPER_RE = /^[A-ZÀ-Ÿ]$/;
+
+function shouldKeepApostrophe(prefix: string, after: string, fullWordLower: string): boolean {
+  const pLow = prefix.toLowerCase();
+  if (ENGLISH_CONTRACTION_WORDS.has(fullWordLower)) return true;
+  if (after.toLowerCase() === 's') return true; // possessive e.g. Sotheby’s, King’s
+  if (UNCONDITIONAL_APOSTROPHE_PREFIXES.has(pLow)) return true;
+  if (FRENCH_ELISION_PREFIXES.has(pLow) && VOWEL_OR_MUTE_H_RE.test(after)) return true;
+  return false;
+}
+
+/**
+ * Repair U+FFFD or previously corrupted U+2019 (’) inside words where "é" was lost
+ * (e.g. "B’n’dicte" -> "Bénédicte", "St’phane" -> "Stéphane"), while preserving valid
+ * French elisions (d’Issan, l’Arlot, c’est, d’Yquem), Irish/Italian prefixes (O’Neill,
+ * Sant’Angelo, Ca’ dei Frati), and possessives (Sotheby’s).
+ */
+function repairInlineCorruptedAccent(text: string): string {
+  return text.replace(/[a-zA-ZÀ-ÿ\uFFFD]+[’\uFFFD][a-zA-ZÀ-ÿ’\uFFFD]*/g, (word) => {
+    const wordLower = word.toLowerCase().replace(/\uFFFD/g, '’');
+    let out = '';
+    for (let i = 0; i < word.length; i++) {
+      const ch = word[i];
+      if (ch !== '’' && ch !== '\uFFFD') {
+        out += ch;
+        continue;
+      }
+      const prefix = out;
+      const after = word.slice(i + 1);
+      if (!prefix) {
+        out += ch === '\uFFFD' ? 'É' : ch;
+        continue;
+      }
+      if (!after) {
+        // Trailing U+FFFD after a letter is almost always "é" (e.g. "Andr" -> "André");
+        // leave trailing U+2019 alone unless matched by the word dictionary above.
+        out += ch === '\uFFFD' ? 'é' : ch;
+        continue;
+      }
+      if (shouldKeepApostrophe(prefix, after, wordLower)) {
+        out += '’';
+        continue;
+      }
+      const prevChar = prefix[prefix.length - 1];
+      const nextChar = after[0];
+      const isUpperContext = LETTER_UPPER_RE.test(prevChar) && LETTER_UPPER_RE.test(nextChar);
+      out += isUpperContext ? 'É' : 'é';
+    }
+    return out;
+  });
+}
 
 /**
  * Repair classic UTF-8-as-Windows-1252 mojibake (e.g. "ChÃ¢teau" -> "Château",
- * "MillÃ©sime" -> "Millésime", "Â°" -> "°", "â€™" -> "’") and common lost-accent
- * U+FFFD replacement sequences in French wine exports.
+ * "MillÃ©sime" -> "Millésime", "Â°" -> "°", "â€™" -> "’"), lost-accent U+FFFD
+ * replacement sequences, and previously corrupted inline U+2019 quotes ("B’n’dicte" -> "Bénédicte").
  */
 export function repairMojibakeText(input: string): string {
   if (!input) return input;
@@ -161,13 +289,17 @@ export function repairMojibakeText(input: string): string {
     if (text.includes(bad)) text = text.split(bad).join(good);
   }
 
-  // Step 3: Repair common French wine words containing U+FFFD replacement chars
-  if (text.includes('\uFFFD')) {
+  // Step 3: Repair common French wine words & names containing U+FFFD or previously corrupted U+2019 (’)
+  if (text.includes('\uFFFD') || text.includes('’')) {
     for (const [pattern, replacement] of FRENCH_WINE_REPLACEMENT_FIXES) {
       text =
         typeof replacement === 'function'
           ? text.replace(pattern, replacement)
           : text.replace(pattern, replacement);
+    }
+    text = repairInlineCorruptedAccent(text);
+    if (text.includes('\uFFFD')) {
+      text = text.replace(/\uFFFD(?=[\s,;:.!?)]|$)/g, 'é');
     }
   }
 
@@ -659,6 +791,301 @@ export function buildUnplacedBottles(wines: Wine[], slots: CellarSlot[]): Unplac
   return unplaced;
 }
 
+function hasCorruptedChars(value: string): boolean {
+  if (!value) return false;
+  if (/[\uFFFD]/.test(value)) return true;
+  if (/(?:Ã[\u0080-\u00BF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]|Â[°€\u00A0«»]|â€[™“”–—¦])/.test(value)) {
+    return true;
+  }
+  return repairMojibakeText(value) !== value;
+}
+
+function normWineMatchName(value: string): string {
+  return repairMojibakeText(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function normFormatBucket(value: string): string {
+  const n = normWineMatchName(value);
+  if (n.includes('magnum') || n.includes('150')) return 'magnum';
+  if (n.includes('jeroboam') || n.includes('300')) return 'jeroboam';
+  if (n.includes('demi') || n.includes('375') || n.includes('37 5')) return 'demi';
+  return 'bouteille';
+}
+
+function findMatchingCsvWine(existing: Wine, csvWines: Wine[], byExactId: Map<string, Wine>): Wine | undefined {
+  const cleanId = existing.idVin.trim().toLowerCase();
+  if (cleanId) {
+    const exact = byExactId.get(cleanId);
+    if (exact) return exact;
+
+    if (cleanId.length >= 8) {
+      const prefixMatches = csvWines.filter((cw) => {
+        const cid = cw.idVin.trim().toLowerCase();
+        return cid.length >= 8 && (cid.startsWith(cleanId) || cleanId.startsWith(cid));
+      });
+      if (prefixMatches.length === 1) return prefixMatches[0];
+    }
+  }
+
+  const targetName = normWineMatchName(existing.nom);
+  if (!targetName) return undefined;
+
+  // Never cross-match two wines that both specify conflicting vintages
+  const nameMatches = csvWines.filter((cw) => {
+    if (normWineMatchName(cw.nom) !== targetName) return false;
+    if (existing.millesime !== null && cw.millesime !== null && existing.millesime !== cw.millesime) {
+      return false;
+    }
+    return true;
+  });
+  if (nameMatches.length === 0) return undefined;
+
+  const targetFormat = normFormatBucket(existing.formatBouteille);
+  const targetApp = normWineMatchName(existing.appellation);
+
+  // If both have the exact same vintage, disambiguate by color and format
+  if (existing.millesime !== null) {
+    const exactVintage = nameMatches.filter((cw) => cw.millesime === existing.millesime);
+    if (exactVintage.length === 1) return exactVintage[0];
+    const byColorFormat = exactVintage.filter(
+      (cw) => cw.couleur === existing.couleur && normFormatBucket(cw.formatBouteille) === targetFormat
+    );
+    if (byColorFormat.length === 1) return byColorFormat[0];
+    const byColor = exactVintage.filter((cw) => cw.couleur === existing.couleur);
+    if (byColor.length === 1) return byColor[0];
+  }
+
+  if (targetApp) {
+    const byColorApp = nameMatches.filter(
+      (cw) => cw.couleur === existing.couleur && normWineMatchName(cw.appellation) === targetApp
+    );
+    if (byColorApp.length === 1) return byColorApp[0];
+  }
+
+  const byColorFormat = nameMatches.filter(
+    (cw) => cw.couleur === existing.couleur && normFormatBucket(cw.formatBouteille) === targetFormat
+  );
+  if (byColorFormat.length === 1) return byColorFormat[0];
+
+  const byColor = nameMatches.filter((cw) => cw.couleur === existing.couleur);
+  if (byColor.length === 1) return byColor[0];
+
+  if (nameMatches.length === 1) return nameMatches[0];
+  return undefined;
+}
+
+function mergeWineMissingFields(
+  existing: Wine,
+  source: Wine,
+  linkedProd?: Producer
+): { wine: Wine; filledCount: number; vintageFilled: boolean } {
+  let filledCount = 0;
+  let vintageFilled = false;
+
+  const pickStr = (
+    currentVal: string,
+    sourceVal: string,
+    allowCleanReplace = false
+  ): string => {
+    const src = (sourceVal ?? '').trim();
+    if (!src) return currentVal;
+    const cur = (currentVal ?? '').trim();
+    if (!cur || cur === 'Vin sans nom') {
+      filledCount++;
+      return src;
+    }
+    if (allowCleanReplace && hasCorruptedChars(cur) && !hasCorruptedChars(src)) {
+      filledCount++;
+      return src;
+    }
+    return currentVal;
+  };
+
+  const nextMillesime =
+    existing.millesime !== null ? existing.millesime : source.millesime;
+  if (existing.millesime === null && source.millesime !== null) {
+    filledCount++;
+    vintageFilled = true;
+  }
+
+  const curFormat = (existing.formatBouteille ?? '').trim();
+  const srcFormat = (source.formatBouteille ?? '').trim();
+  const nextFormat =
+    !curFormat || (curFormat === '75 cl' && srcFormat && srcFormat !== 'Bouteille' && srcFormat !== '75 cl')
+      ? (srcFormat || curFormat || '75 cl')
+      : curFormat;
+  if (nextFormat !== existing.formatBouteille && srcFormat) filledCount++;
+
+  // If the wine was a stub created without appellation/region and defaulted to Rouge, accept CSV color
+  const shouldAdoptColor =
+    existing.couleur === 'Rouge' &&
+    source.couleur !== 'Rouge' &&
+    !existing.appellation.trim() &&
+    !existing.region.trim();
+  const nextCouleur = shouldAdoptColor ? source.couleur : existing.couleur;
+  if (shouldAdoptColor) filledCount++;
+
+  const pickNum = (currentVal: number | null, sourceVal: number | null): number | null => {
+    if (currentVal !== null && currentVal !== undefined) return currentVal;
+    if (sourceVal !== null && sourceVal !== undefined) {
+      filledCount++;
+      return sourceVal;
+    }
+    return currentVal;
+  };
+
+  const nextName =
+    hasCorruptedChars(existing.nom) && !hasCorruptedChars(source.nom)
+      ? (() => {
+          filledCount++;
+          return source.nom;
+        })()
+      : existing.nom === 'Vin sans nom' && source.nom
+        ? (() => {
+            filledCount++;
+            return source.nom;
+          })()
+        : existing.nom;
+
+  const wine: Wine = {
+    ...existing,
+    nom: nextName,
+    idContact: pickStr(existing.idContact, source.idContact),
+    millesime: nextMillesime,
+    couleur: nextCouleur,
+    producteur: pickStr(existing.producteur, source.producteur || linkedProd?.nom || '', true),
+    pays: pickStr(existing.pays, source.pays || linkedProd?.pays || '', true),
+    region: pickStr(existing.region, source.region, true),
+    appellation: pickStr(existing.appellation, source.appellation, true),
+    cepages: pickStr(existing.cepages, source.cepages, true),
+    formatBouteille: nextFormat,
+    classement: pickStr(existing.classement, source.classement, true),
+    cuvee: pickStr(existing.cuvee, source.cuvee, true),
+    degreAlcool: pickNum(existing.degreAlcool, source.degreAlcool),
+    reference: pickStr(existing.reference, source.reference),
+    tags: pickStr(existing.tags, source.tags, true),
+    apogee: pickStr(existing.apogee, source.apogee, true),
+    tempService: pickStr(existing.tempService, source.tempService, true),
+    estimation: pickNum(existing.estimation, source.estimation),
+    note: pickNum(existing.note, source.note),
+    commentaires: pickStr(existing.commentaires, source.commentaires, true),
+    idDocument: pickStr(existing.idDocument, source.idDocument),
+    idDocumentCouverture: pickStr(existing.idDocumentCouverture, source.idDocumentCouverture),
+  };
+
+  return { wine, filledCount, vintageFilled };
+}
+
+export interface BackfillResult {
+  data: CellarData;
+  winesMatched: number;
+  winesUpdated: number;
+  fieldsFilled: number;
+  vintagesFilled: number;
+  slotsUpdated: number;
+}
+
+/**
+ * Fill missing metadata (millésime, producteur, appellation, cépages, degré, apogée,
+ * T° de service, estimation, format, etc.) and repair corrupted text on existing cellar
+ * wines using a reference PLOC Vins CSV export — without overwriting photos, AI notes,
+ * stock counts, or rack placements.
+ */
+export function backfillCellarFromVinsCsv(cellar: CellarData, vinsCsv: string): BackfillResult {
+  const csvWines = parseWinesCsv(vinsCsv);
+  if (csvWines.length === 0 || cellar.wines.length === 0) {
+    return {
+      data: cellar,
+      winesMatched: 0,
+      winesUpdated: 0,
+      fieldsFilled: 0,
+      vintagesFilled: 0,
+      slotsUpdated: 0,
+    };
+  }
+
+  const byExactId = new Map<string, Wine>();
+  for (const cw of csvWines) {
+    const k = cw.idVin.trim().toLowerCase();
+    if (k) byExactId.set(k, cw);
+  }
+
+  let winesMatched = 0;
+  let winesUpdated = 0;
+  let fieldsFilled = 0;
+  let vintagesFilled = 0;
+
+  const wines = cellar.wines.map((existing) => {
+    const match = findMatchingCsvWine(existing, csvWines, byExactId);
+    if (!match) return existing;
+    winesMatched++;
+    const res = mergeWineMissingFields(existing, match);
+    if (res.filledCount > 0) {
+      winesUpdated++;
+      fieldsFilled += res.filledCount;
+      if (res.vintageFilled) vintagesFilled++;
+    }
+    return res.wine;
+  });
+
+  if (winesUpdated === 0) {
+    return {
+      data: cellar,
+      winesMatched,
+      winesUpdated: 0,
+      fieldsFilled: 0,
+      vintagesFilled: 0,
+      slotsUpdated: 0,
+    };
+  }
+
+  const winesById = new Map(wines.map((w) => [w.idVin, w]));
+  let slotsUpdated = 0;
+
+  const slots = cellar.slots.map((s) => {
+    const w = winesById.get(s.idVin);
+    if (!w) return s;
+    const nextMil = s.millesime ?? w.millesime;
+    const nextName = w.nom || s.nomDuVin;
+    if (nextMil !== s.millesime || nextName !== s.nomDuVin) {
+      slotsUpdated++;
+      return { ...s, millesime: nextMil, nomDuVin: nextName };
+    }
+    return s;
+  });
+
+  const unplaced = cellar.unplaced.map((u) => {
+    const w = winesById.get(u.idVin);
+    if (!w) return u;
+    const nextMil = u.millesime ?? w.millesime;
+    const nextName = w.nom || u.nomDuVin;
+    if (nextMil !== u.millesime || nextName !== u.nomDuVin) {
+      return { ...u, millesime: nextMil, nomDuVin: nextName };
+    }
+    return u;
+  });
+
+  return {
+    data: {
+      ...cellar,
+      updatedAt: new Date().toISOString(),
+      wines,
+      slots,
+      unplaced,
+    },
+    winesMatched,
+    winesUpdated,
+    fieldsFilled,
+    vintagesFilled,
+    slotsUpdated,
+  };
+}
+
 export interface PlocImportInput {
   vinsCsv?: string;
   cavesCsv?: string;
@@ -695,12 +1122,24 @@ export function importPlocFiles(
   for (const w of parsedWines) {
     // Auto-fill producer name from Producteurs.csv via IdContact if empty
     const linkedProd = w.idContact ? producerMap.get(w.idContact) : undefined;
-    const enriched: Wine = {
-      ...w,
-      producteur: w.producteur || linkedProd?.nom || '',
-      pays: w.pays || linkedProd?.pays || '',
-    };
-    wineMap.set(w.idVin, enriched);
+    const existing = input.mode === 'merge' ? wineMap.get(w.idVin) : undefined;
+    if (existing) {
+      // Preserve photos, AI enrichment, and existing user values while filling missing fields
+      // (including millésime, appellation, cépages, accents) and updating stock counts from CSV
+      const merged = mergeWineMissingFields(existing, w, linkedProd).wine;
+      wineMap.set(w.idVin, {
+        ...merged,
+        stock: w.stock > 0 ? w.stock : existing.stock,
+        stockEnCave: w.stockEnCave > 0 ? w.stockEnCave : existing.stockEnCave,
+      });
+    } else {
+      const enriched: Wine = {
+        ...w,
+        producteur: w.producteur || linkedProd?.nom || '',
+        pays: w.pays || linkedProd?.pays || '',
+      };
+      wineMap.set(w.idVin, enriched);
+    }
   }
 
   // If merging and only Producteurs.csv was uploaded, enrich existing wines' producer name if missing

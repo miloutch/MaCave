@@ -19,6 +19,25 @@ export interface MaturityBreakdownItem {
   bottles: number;
 }
 
+export interface ZoneColorCount {
+  color: WineColor;
+  bottles: number;
+}
+
+export interface ZoneBreakdownItem {
+  id: string;
+  nom: string;
+  description?: string;
+  lignes: number;
+  colonnes: number;
+  capacity: number;
+  occupied: number;
+  empty: number;
+  references: number;
+  estimatedValue: number;
+  byColor: ZoneColorCount[];
+}
+
 export interface CellarStats {
   totalBottles: number;
   activeReferences: number;
@@ -30,6 +49,49 @@ export interface CellarStats {
   byRegion: NamedCountItem[];
   byVintage: NamedCountItem[];
   byMaturity: MaturityBreakdownItem[];
+  byZone: ZoneBreakdownItem[];
+}
+
+export function computeZoneBreakdowns(data: CellarData): ZoneBreakdownItem[] {
+  const winesById = new Map(data.wines.map((w) => [w.idVin, w]));
+  const colorOrder: WineColor[] = ['Rouge', 'Blanc', 'Rosé', 'Effervescent', 'Liquoreux'];
+
+  return data.zones.map((zone) => {
+    const zoneSlots = data.slots.filter((s) => s.zoneName === zone.nom);
+    const counts = new Map<WineColor, number>();
+    const refIds = new Set<string>();
+    let estimatedValue = 0;
+
+    for (const s of zoneSlots) {
+      const wine = winesById.get(s.idVin);
+      const color: WineColor = wine?.couleur ?? 'Rouge';
+      counts.set(color, (counts.get(color) ?? 0) + 1);
+      refIds.add(s.idVin);
+      if (wine?.estimation) {
+        estimatedValue += wine.estimation;
+      }
+    }
+
+    const capacity = Math.max(0, zone.lignes * zone.colonnes);
+    const occupied = zoneSlots.length;
+    const byColor: ZoneColorCount[] = colorOrder
+      .map((color) => ({ color, bottles: counts.get(color) ?? 0 }))
+      .filter((c) => c.bottles > 0);
+
+    return {
+      id: zone.id,
+      nom: zone.nom,
+      description: zone.description,
+      lignes: zone.lignes,
+      colonnes: zone.colonnes,
+      capacity,
+      occupied,
+      empty: Math.max(0, capacity - occupied),
+      references: refIds.size,
+      estimatedValue,
+      byColor,
+    };
+  });
 }
 
 export function computeCellarStats(
@@ -124,6 +186,7 @@ export function computeCellarStats(
     byRegion,
     byVintage,
     byMaturity,
+    byZone: computeZoneBreakdowns(data),
   };
 }
 

@@ -4,6 +4,12 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import {
+  autoFetchBestRealBottlePhoto,
+  downloadSafeImageAsDataUrl,
+  searchRealBottlePhotos,
+} from './server/winePhotoFinder.ts';
+import { formatGeminiError, runGeminiWithFallback } from './server/geminiHelpers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,33 +28,18 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-function formatGeminiError(err: unknown): { status: number; message: string } {
-  const raw = err instanceof Error ? err.message : String(err);
-  const statusMatch = raw.match(/\b(400|401|403|404|429|500|503)\b/);
-  const status = statusMatch ? Number(statusMatch[1]) : 500;
-
-  if (raw.includes('API_KEY_INVALID') || status === 401) {
-    return {
-      status: 400,
-      message: 'Clé API Gemini invalide. Vérifiez GEMINI_API_KEY dans les paramètres Secrets.',
-    };
-  }
-  if (raw.includes('PERMISSION_DENIED') || status === 403) {
-    return {
-      status: 403,
-      message: 'Accès refusé par l’API Gemini. Vérifiez la validité de la clé dans Secrets.',
-    };
-  }
-  if (raw.includes('RESOURCE_EXHAUSTED') || status === 429) {
-    return {
-      status: 429,
-      message: 'Quota Gemini dépassé temporairement. Réessayez dans quelques instants.',
-    };
-  }
-  return {
-    status: status >= 400 && status < 600 ? status : 500,
-    message: `Erreur du service Gemini : ${raw.slice(0, 240)}`,
-  };
+function respondGeminiError(res: express.Response, err: unknown) {
+  const model =
+    err && typeof err === 'object' && 'geminiModel' in err && typeof (err as { geminiModel?: unknown }).geminiModel === 'string'
+      ? (err as { geminiModel: string }).geminiModel
+      : undefined;
+  const formatted = formatGeminiError(err, model);
+  res.status(formatted.status).json({
+    error: formatted.message,
+    code: formatted.code,
+    model: formatted.model,
+    retryAfter: formatted.retryAfter ?? null,
+  });
 }
 
 function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | null {
@@ -68,6 +59,127 @@ app.get('/api/health', (_req, res) => {
 app.get('/api/gemini/status', (_req, res) => {
   const configured = Boolean(getGeminiClient());
   res.json({ configured });
+});
+
+app.post('/api/wine-photo/search', async (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const nom = typeof body.nom === 'string' ? body.nom.trim() : '';
+    const producteur = typeof body.producteur === 'string' ? body.producteur.trim() : '';
+    if (!nom && !producteur) {
+      res.status(400).json({ error: 'Renseignez au moins le nom du vin ou le domaine.' });
+      return;
+    }
+    const millesime =
+      typeof body.millesime === 'number' && Number.isFinite(body.millesime)
+        ? Math.round(body.millesime)
+        : null;
+    const limit = typeof body.limit === 'number' ? Math.max(1, Math.min(12, Math.round(body.limit))) : 6;
+    const candidates = await searchRealBottlePhotos(
+      {
+        nom: nom || producteur,
+        producteur,
+        millesime,
+        appellation: typeof body.appellation === 'string' ? body.appellation.trim() : '',
+        region: typeof body.region === 'string' ? body.region.trim() : '',
+        couleur: typeof body.couleur === 'string' ? body.couleur.trim() : '',
+      },
+      limit
+    );
+    res.json({ candidates });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Erreur lors de la recherche de photo.';
+    res.status(502).json({ error: msg });
+  }
+});
+
+app.post('/api/wine-photo/download', async (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const imageUrl = typeof body.imageUrl === 'string' ? body.imageUrl.trim() : '';
+    const fallbackUrl = typeof body.fallbackUrl === 'string' ? body.fallbackUrl.trim() : '';
+    if (!imageUrl && !fallbackUrl) {
+      res.status(400).json({ error: 'URL d’image manquante.' });
+      return;
+    }
+
+    if (imageUrl) {
+      try {
+        const downloaded = await downloadSafeImageAsDataUrl(imageUrl);
+        res.json({ dataUrl: downloaded.dataUrl, domain: downloaded.domain });
+        return;
+      } catch {
+        // Fallback to verified thumbnail URL below if provided
+      }
+    }
+
+    if (fallbackUrl) {
+      const downloaded = await downloadSafeImageAsDataUrl(fallbackUrl);
+      res.json({ dataUrl: downloaded.dataUrl, domain: downloaded.domain });
+      return;
+    }
+
+    res.status(502).json({ error: 'Impossible de télécharger cette image.' });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Téléchargement impossible.';
+    res.status(400).json({ error: msg });
+  }
+});
+
+app.post('/api/wine-photo/auto-fetch', async (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const wines = Array.isArray(body.wines) ? body.wines.slice(0, 6) : [];
+    if (wines.length === 0) {
+      res.status(400).json({ error: 'Aucun vin fourni.' });
+      return;
+    }
+
+    const tasks = wines.map(async (raw: Record<string, unknown>) => {
+      const idVin = typeof raw?.idVin === 'string' ? raw.idVin.trim() : '';
+      const nom = typeof raw?.nom === 'string' ? raw.nom.trim() : '';
+      const producteur = typeof raw?.producteur === 'string' ? raw.producteur.trim() : '';
+      if (!idVin || (!nom && !producteur)) return null;
+      const millesime =
+        typeof raw?.millesime === 'number' && Number.isFinite(raw.millesime)
+          ? Math.round(raw.millesime)
+          : null;
+
+      try {
+        const hit = await autoFetchBestRealBottlePhoto({
+          idVin,
+          nom: nom || producteur,
+          producteur,
+          millesime,
+          appellation: typeof raw?.appellation === 'string' ? raw.appellation.trim() : '',
+          region: typeof raw?.region === 'string' ? raw.region.trim() : '',
+          couleur: typeof raw?.couleur === 'string' ? raw.couleur.trim() : '',
+        });
+        return hit ? { idVin, ...hit } : null;
+      } catch {
+        return null;
+      }
+    });
+
+    const settled = await Promise.allSettled(tasks);
+    const results: Array<{
+      idVin: string;
+      dataUrl: string;
+      sourceDomain: string;
+      sourceTitle: string;
+      sourceUrl: string;
+    }> = [];
+    for (const item of settled) {
+      if (item.status === 'fulfilled' && item.value) {
+        results.push(item.value);
+      }
+    }
+
+    res.json({ results });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Erreur lors de la récupération automatique.';
+    res.status(502).json({ error: msg });
+  }
 });
 
 app.post('/api/gemini/enrich', async (req, res) => {
@@ -119,67 +231,69 @@ app.post('/api/gemini/enrich', async (req, res) => {
       text: `${contextLines.join('\n')}\n\nRenvoie une fiche œnologique complète et réaliste en français.`,
     });
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      system_instruction:
-        'Tu es un maître sommelier français rigoureux. Tu enrichis des fiches de vins à partir d’un nom, de métadonnées existantes ou d’une photo d’étiquette. Si une donnée est incertaine, indique-le sobrement dans estimation_note. Utilise exclusivement le français.',
-      input: parts,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            producer: { type: 'string', description: 'Producteur / Château / Domaine' },
-            cuvee: { type: 'string', description: 'Nom de la cuvée ou du vin' },
-            appellation: { type: 'string', description: 'AOC / AOP / IGP' },
-            region: { type: 'string', description: 'Région viticole (ex: Bordeaux, Bourgogne, Rhône)' },
-            country: { type: 'string', description: 'Pays d’origine (ex: France)' },
-            color: {
-              type: 'string',
-              enum: ['Rouge', 'Blanc', 'Rosé', 'Effervescent', 'Liquoreux'],
+    const { value: interaction, model: modelUsed } = await runGeminiWithFallback((model) =>
+      ai.interactions.create({
+        model,
+        system_instruction:
+          'Tu es un maître sommelier français rigoureux. Tu enrichis des fiches de vins à partir d’un nom, de métadonnées existantes ou d’une photo d’étiquette. Si une donnée est incertaine, indique-le sobrement dans estimation_note. Utilise exclusivement le français.',
+        input: parts,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              producer: { type: 'string', description: 'Producteur / Château / Domaine' },
+              cuvee: { type: 'string', description: 'Nom de la cuvée ou du vin' },
+              appellation: { type: 'string', description: 'AOC / AOP / IGP' },
+              region: { type: 'string', description: 'Région viticole (ex: Bordeaux, Bourgogne, Rhône)' },
+              country: { type: 'string', description: 'Pays d’origine (ex: France)' },
+              color: {
+                type: 'string',
+                enum: ['Rouge', 'Blanc', 'Rosé', 'Effervescent', 'Liquoreux'],
+              },
+              vintage: {
+                type: ['integer', 'null'],
+                description: 'Millésime à 4 chiffres ou null si non millésimé',
+              },
+              grapes: { type: 'string', description: 'Cépages principaux séparés par des virgules' },
+              alcohol: { type: 'string', description: 'Degré d’alcool estimé (ex: 13,5)' },
+              drink_window: { type: 'string', description: 'Fenêtre d’apogée (ex: 2025 - 2034)' },
+              serving_temp: { type: 'string', description: 'Température de service (ex: 16-17°C)' },
+              decanting_advice: { type: 'string', description: 'Conseil de carafage / ouverture' },
+              style_notes: { type: 'string', description: 'Profil aromatique et style en 1-2 phrases' },
+              food_pairings: {
+                type: 'array',
+                items: { type: 'string' },
+                description: '3 à 5 idées d’accords mets-vins',
+              },
+              estimation_note: {
+                type: 'string',
+                description: 'Précision sur le niveau de certitude ou fourchette de prix estimée',
+              },
             },
-            vintage: {
-              type: ['integer', 'null'],
-              description: 'Millésime à 4 chiffres ou null si non millésimé',
-            },
-            grapes: { type: 'string', description: 'Cépages principaux séparés par des virgules' },
-            alcohol: { type: 'string', description: 'Degré d’alcool estimé (ex: 13,5)' },
-            drink_window: { type: 'string', description: 'Fenêtre d’apogée (ex: 2025 - 2034)' },
-            serving_temp: { type: 'string', description: 'Température de service (ex: 16-17°C)' },
-            decanting_advice: { type: 'string', description: 'Conseil de carafage / ouverture' },
-            style_notes: { type: 'string', description: 'Profil aromatique et style en 1-2 phrases' },
-            food_pairings: {
-              type: 'array',
-              items: { type: 'string' },
-              description: '3 à 5 idées d’accords mets-vins',
-            },
-            estimation_note: {
-              type: 'string',
-              description: 'Précision sur le niveau de certitude ou fourchette de prix estimée',
-            },
+            required: [
+              'producer',
+              'cuvee',
+              'appellation',
+              'region',
+              'country',
+              'color',
+              'vintage',
+              'grapes',
+              'alcohol',
+              'drink_window',
+              'serving_temp',
+              'decanting_advice',
+              'style_notes',
+              'food_pairings',
+              'estimation_note',
+            ],
           },
-          required: [
-            'producer',
-            'cuvee',
-            'appellation',
-            'region',
-            'country',
-            'color',
-            'vintage',
-            'grapes',
-            'alcohol',
-            'drink_window',
-            'serving_temp',
-            'decanting_advice',
-            'style_notes',
-            'food_pairings',
-            'estimation_note',
-          ],
         },
-      },
-    });
+      }, { maxRetries: 0 })
+    );
 
     const jsonText = interaction.output_text?.trim();
     if (!jsonText) {
@@ -188,10 +302,9 @@ app.post('/api/gemini/enrich', async (req, res) => {
     }
 
     const parsed = JSON.parse(jsonText);
-    res.json({ result: parsed });
+    res.json({ result: parsed, modelUsed });
   } catch (err) {
-    const { status, message } = formatGeminiError(err);
-    res.status(status).json({ error: message });
+    respondGeminiError(res, err);
   }
 });
 
@@ -207,7 +320,7 @@ app.post('/api/gemini/enrich-batch', async (req, res) => {
 
   try {
     const body = req.body ?? {};
-    const wines = Array.isArray(body.wines) ? body.wines.slice(0, 10) : [];
+    const wines = Array.isArray(body.wines) ? body.wines.slice(0, 20) : [];
 
     if (wines.length === 0) {
       res.status(400).json({ error: 'Aucun vin à enrichir.' });
@@ -236,76 +349,78 @@ app.post('/api/gemini/enrich-batch', async (req, res) => {
       estimation: w.estimation ?? null,
     }));
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      system_instruction:
-        'Tu es un maître sommelier français rigoureux. Tu reçois une liste de vins issus d’un export Excel/PLOC souvent incomplet (certains accents peuvent être altérés). Pour CHAQUE vin fourni, renvoie une fiche œnologique complète, exacte et réaliste en français en conservant EXACTEMENT son idVin. Si un vin est peu connu, appuie-toi sur son appellation/région/producteur pour estimer prudemment cépages, apogée, température de service et prix moyen, et précise-le sobrement dans estimation_note.',
-      input: [
-        {
+    const { value: interaction, model: modelUsed } = await runGeminiWithFallback((model) =>
+      ai.interactions.create({
+        model,
+        system_instruction:
+          'Tu es un maître sommelier français rigoureux. Tu reçois une liste de vins issus d’un export Excel/PLOC souvent incomplet (certains accents peuvent être altérés). Pour CHAQUE vin fourni, renvoie une fiche œnologique complète, exacte et réaliste en français en conservant EXACTEMENT son idVin. Si un vin est peu connu, appuie-toi sur son appellation/région/producteur pour estimer prudemment cépages, apogée, température de service et prix moyen, et précise-le sobrement dans estimation_note.',
+        input: [
+          {
+            type: 'text',
+            text: `Vins à enrichir (${compactWines.length}) :\n${JSON.stringify(compactWines)}\n\nRenvoie un tableau JSON contenant exactement une entrée par idVin fourni.`,
+          },
+        ],
+        store: false,
+        response_format: {
           type: 'text',
-          text: `Vins à enrichir (${compactWines.length}) :\n${JSON.stringify(compactWines)}\n\nRenvoie un tableau JSON contenant exactement une entrée par idVin fourni.`,
-        },
-      ],
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              idVin: { type: 'string', description: 'Exactement l’idVin fourni en entrée' },
-              producer: { type: 'string', description: 'Producteur / Château / Domaine' },
-              cuvee: { type: 'string', description: 'Nom de la cuvée ou du vin' },
-              appellation: { type: 'string', description: 'AOC / AOP / IGP' },
-              region: { type: 'string', description: 'Région viticole' },
-              country: { type: 'string', description: 'Pays d’origine' },
-              color: {
-                type: 'string',
-                enum: ['Rouge', 'Blanc', 'Rosé', 'Effervescent', 'Liquoreux'],
+          mime_type: 'application/json',
+          schema: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                idVin: { type: 'string', description: 'Exactement l’idVin fourni en entrée' },
+                producer: { type: 'string', description: 'Producteur / Château / Domaine' },
+                cuvee: { type: 'string', description: 'Nom de la cuvée ou du vin' },
+                appellation: { type: 'string', description: 'AOC / AOP / IGP' },
+                region: { type: 'string', description: 'Région viticole' },
+                country: { type: 'string', description: 'Pays d’origine' },
+                color: {
+                  type: 'string',
+                  enum: ['Rouge', 'Blanc', 'Rosé', 'Effervescent', 'Liquoreux'],
+                },
+                vintage: { type: ['integer', 'null'] },
+                grapes: { type: 'string', description: 'Cépages principaux séparés par des virgules' },
+                alcohol: { type: 'string', description: 'Degré d’alcool (format français, ex: 13,5)' },
+                drink_window: { type: 'string', description: 'Fenêtre d’apogée (ex: 2025 - 2034)' },
+                serving_temp: { type: 'string', description: 'Température de service (ex: 16-17°C)' },
+                estimated_price_eur: {
+                  type: ['number', 'null'],
+                  description: 'Estimation prix bouteille 75cl en euros (nombre entier) ou null',
+                },
+                decanting_advice: { type: 'string', description: 'Conseil d’ouverture / carafage' },
+                style_notes: { type: 'string', description: 'Notes de dégustation concises (1-2 phrases)' },
+                food_pairings: {
+                  type: 'array',
+                  items: { type: 'string' },
+                  description: '3 accords mets-vins',
+                },
+                estimation_note: { type: 'string', description: 'Niveau de certitude / précision brève' },
               },
-              vintage: { type: ['integer', 'null'] },
-              grapes: { type: 'string', description: 'Cépages principaux séparés par des virgules' },
-              alcohol: { type: 'string', description: 'Degré d’alcool (format français, ex: 13,5)' },
-              drink_window: { type: 'string', description: 'Fenêtre d’apogée (ex: 2025 - 2034)' },
-              serving_temp: { type: 'string', description: 'Température de service (ex: 16-17°C)' },
-              estimated_price_eur: {
-                type: ['number', 'null'],
-                description: 'Estimation prix bouteille 75cl en euros (nombre entier) ou null',
-              },
-              decanting_advice: { type: 'string', description: 'Conseil d’ouverture / carafage' },
-              style_notes: { type: 'string', description: 'Notes de dégustation concises (1-2 phrases)' },
-              food_pairings: {
-                type: 'array',
-                items: { type: 'string' },
-                description: '3 accords mets-vins',
-              },
-              estimation_note: { type: 'string', description: 'Niveau de certitude / précision brève' },
+              required: [
+                'idVin',
+                'producer',
+                'cuvee',
+                'appellation',
+                'region',
+                'country',
+                'color',
+                'vintage',
+                'grapes',
+                'alcohol',
+                'drink_window',
+                'serving_temp',
+                'estimated_price_eur',
+                'decanting_advice',
+                'style_notes',
+                'food_pairings',
+                'estimation_note',
+              ],
             },
-            required: [
-              'idVin',
-              'producer',
-              'cuvee',
-              'appellation',
-              'region',
-              'country',
-              'color',
-              'vintage',
-              'grapes',
-              'alcohol',
-              'drink_window',
-              'serving_temp',
-              'estimated_price_eur',
-              'decanting_advice',
-              'style_notes',
-              'food_pairings',
-              'estimation_note',
-            ],
           },
         },
-      },
-    });
+      }, { maxRetries: 0 })
+    );
 
     const jsonText = interaction.output_text?.trim();
     if (!jsonText) {
@@ -318,10 +433,9 @@ app.post('/api/gemini/enrich-batch', async (req, res) => {
       ? parsed.filter((item: { idVin?: string }) => allowedIds.has(String(item?.idVin ?? '')))
       : [];
 
-    res.json({ results: items });
+    res.json({ results: items, modelUsed });
   } catch (err) {
-    const { status, message } = formatGeminiError(err);
-    res.status(status).json({ error: message });
+    respondGeminiError(res, err);
   }
 });
 
@@ -399,65 +513,67 @@ app.post('/api/gemini/sommelier', async (req, res) => {
       ].join('\n'),
     });
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      system_instruction:
-        'Tu es un chef sommelier français. Règle absolue : tu ne dois JAMAIS inventer un vin ni proposer une référence absente de la liste JSON fournie. Chaque accord doit utiliser exactement un idVin présent dans la liste. Réponds en français précis, chaleureux et direct.',
-      input: parts,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            dish_summary: {
-              type: 'string',
-              description: 'Résumé bref des saveurs et textures du plat ou du menu',
-            },
-            pairings: {
-              type: 'array',
-              minItems: 1,
-              maxItems: 3,
-              items: {
-                type: 'object',
-                properties: {
-                  idVin: { type: 'string', description: 'Exactement l’IdVin issu de l’inventaire fourni' },
-                  nom: { type: 'string', description: 'Nom du vin' },
-                  millesime: { type: ['integer', 'null'] },
-                  match_level: {
-                    type: 'string',
-                    enum: ['Accord parfait', 'Bel accord', 'Option audacieuse'],
+    const { value: interaction, model: modelUsed } = await runGeminiWithFallback((model) =>
+      ai.interactions.create({
+        model,
+        system_instruction:
+          'Tu es un chef sommelier français. Règle absolue : tu ne dois JAMAIS inventer un vin ni proposer une référence absente de la liste JSON fournie. Chaque accord doit utiliser exactement un idVin présent dans la liste. Réponds en français précis, chaleureux et direct.',
+        input: parts,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              dish_summary: {
+                type: 'string',
+                description: 'Résumé bref des saveurs et textures du plat ou du menu',
+              },
+              pairings: {
+                type: 'array',
+                minItems: 1,
+                maxItems: 3,
+                items: {
+                  type: 'object',
+                  properties: {
+                    idVin: { type: 'string', description: 'Exactement l’IdVin issu de l’inventaire fourni' },
+                    nom: { type: 'string', description: 'Nom du vin' },
+                    millesime: { type: ['integer', 'null'] },
+                    match_level: {
+                      type: 'string',
+                      enum: ['Accord parfait', 'Bel accord', 'Option audacieuse'],
+                    },
+                    reason: {
+                      type: 'string',
+                      description: 'Justification gastronomique concise de l’accord (2-3 phrases)',
+                    },
+                    serving_temp: { type: 'string', description: 'Température de service recommandée' },
+                    decanting_advice: { type: 'string', description: 'Conseil d’ouverture ou carafage' },
+                    tip: { type: 'string', description: 'Astuce de service ou de verrerie' },
                   },
-                  reason: {
-                    type: 'string',
-                    description: 'Justification gastronomique concise de l’accord (2-3 phrases)',
-                  },
-                  serving_temp: { type: 'string', description: 'Température de service recommandée' },
-                  decanting_advice: { type: 'string', description: 'Conseil d’ouverture ou carafage' },
-                  tip: { type: 'string', description: 'Astuce de service ou de verrerie' },
+                  required: [
+                    'idVin',
+                    'nom',
+                    'millesime',
+                    'match_level',
+                    'reason',
+                    'serving_temp',
+                    'decanting_advice',
+                    'tip',
+                  ],
                 },
-                required: [
-                  'idVin',
-                  'nom',
-                  'millesime',
-                  'match_level',
-                  'reason',
-                  'serving_temp',
-                  'decanting_advice',
-                  'tip',
-                ],
+              },
+              general_note: {
+                type: 'string',
+                description: 'Note générale du sommelier sur la progression ou l’ordre de service',
               },
             },
-            general_note: {
-              type: 'string',
-              description: 'Note générale du sommelier sur la progression ou l’ordre de service',
-            },
+            required: ['dish_summary', 'pairings', 'general_note'],
           },
-          required: ['dish_summary', 'pairings', 'general_note'],
         },
-      },
-    });
+      }, { maxRetries: 0 })
+    );
 
     const jsonText = interaction.output_text?.trim();
     if (!jsonText) {
@@ -484,10 +600,10 @@ app.post('/api/gemini/sommelier', async (req, res) => {
         ...parsed,
         pairings: verifiedPairings,
       },
+      modelUsed,
     });
   } catch (err) {
-    const { status, message } = formatGeminiError(err);
-    res.status(status).json({ error: message });
+    respondGeminiError(res, err);
   }
 });
 

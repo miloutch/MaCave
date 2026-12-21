@@ -51,6 +51,8 @@ export interface Wine {
   idDocument: string;
   idDocumentCouverture: string;
   photoUrl?: string;
+  photoSource?: 'manual' | 'web' | 'studio';
+  photoSourceDomain?: string;
   // Metadata for AI-assisted enrichment
   aiEnriched?: boolean;
   aiDecantingAdvice?: string;
@@ -173,6 +175,14 @@ export interface CompactStockItem {
   statut: string;
   stock: number;
   emplacements: string[];
+}
+
+export interface WineFilterPreset {
+  zone?: string;
+  color?: WineColor | '';
+  region?: string;
+  maturity?: MaturityStatus | '';
+  nonce: number;
 }
 
 export type AppTab = 'cave' | 'recherche' | 'sommelier' | 'stats' | 'outils';

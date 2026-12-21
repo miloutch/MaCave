@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Wine as WineIcon } from 'lucide-react';
 import type { Wine } from '../types/cellar';
 import { getWinePhotoUrl } from '../utils/winePhoto';
+import { hasRealBottlePhoto } from '../utils/photoClient';
 
 interface WineBottleThumbProps {
-  wine: Pick<Wine, 'photoUrl' | 'couleur' | 'region' | 'appellation' | 'cepages' | 'nom'>;
+  wine: Pick<
+    Wine,
+    'photoUrl' | 'photoSource' | 'couleur' | 'region' | 'appellation' | 'cepages' | 'nom'
+  >;
   size?: 'xs' | 'sm' | 'md' | 'hero';
   className?: string;
 }
@@ -14,8 +18,13 @@ export function WineBottleThumb({
   size = 'sm',
   className = '',
 }: WineBottleThumbProps) {
-  const [failed, setFailed] = useState(false);
   const src = getWinePhotoUrl(wine);
+  const isReal = hasRealBottlePhoto(wine);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   const dims =
     size === 'xs'
@@ -38,14 +47,20 @@ export function WineBottleThumb({
 
   return (
     <div
-      className={`${dims} shrink-0 relative overflow-hidden bg-[#110f0d] ring-1 ring-white/[0.08] ${className}`}
+      className={`${dims} shrink-0 relative overflow-hidden ring-1 ring-white/[0.1] ${
+        isReal ? 'bg-[#f6f3ee]' : 'bg-[#110f0d]'
+      } ${className}`}
     >
       <img
         src={src}
         alt={`Bouteille ${wine.nom}`}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className="w-full h-full object-cover object-center"
+        className={
+          isReal
+            ? 'w-full h-full object-contain object-center p-0.5'
+            : 'w-full h-full object-cover object-center'
+        }
       />
     </div>
   );

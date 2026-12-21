@@ -1,13 +1,23 @@
 import { useMemo } from 'react';
-import type { CellarData } from '../types/cellar';
+import type { CellarData, WineColor } from '../types/cellar';
 import { computeCellarStats } from '../utils/stats';
 import { formatEuro, formatShortDate, WINE_COLOR_TOKENS } from '../utils/wineTheme';
+import { PieChart, type PieSlice } from './PieChart';
+import { CavePieOverview } from './CavePieOverview';
 
 interface StatsViewProps {
   cellar: CellarData;
+  onOpenZoneRack?: (zoneName: string) => void;
+  onFilterByZoneColor?: (zoneName: string, color?: WineColor) => void;
+  onFilterByColor?: (color: WineColor) => void;
 }
 
-export function StatsView({ cellar }: StatsViewProps) {
+export function StatsView({
+  cellar,
+  onOpenZoneRack,
+  onFilterByZoneColor,
+  onFilterByColor,
+}: StatsViewProps) {
   const currentYear = new Date().getFullYear();
   const stats = useMemo(() => computeCellarStats(cellar, currentYear), [cellar, currentYear]);
 
@@ -15,23 +25,16 @@ export function StatsView({ cellar }: StatsViewProps) {
   const maxVintage = Math.max(1, ...stats.byVintage.map((v) => v.bottles));
   const maxMaturity = Math.max(1, ...stats.byMaturity.map((m) => m.bottles));
 
-  // Build SVG donut slices for wine color distribution
-  const donutRadius = 56;
-  const donutCircumference = 2 * Math.PI * donutRadius;
-  let cumulative = 0;
-  const donutSlices = stats.byColor.map((item) => {
-    const ratio = stats.totalBottles > 0 ? item.bottles / stats.totalBottles : 0;
-    const strokeDasharray = `${ratio * donutCircumference} ${donutCircumference}`;
-    const strokeDashoffset = -cumulative * donutCircumference;
-    cumulative += ratio;
-    return {
-      ...item,
-      ratio,
-      strokeDasharray,
-      strokeDashoffset,
-      fill: WINE_COLOR_TOKENS[item.color].barFill,
-    };
-  });
+  const colorSlices: PieSlice[] = useMemo(
+    () =>
+      stats.byColor.map((item) => ({
+        id: item.color,
+        label: item.color,
+        value: item.bottles,
+        color: WINE_COLOR_TOKENS[item.color].barFill,
+      })),
+    [stats.byColor]
+  );
 
   const maturityColors: Record<string, string> = {
     to_drink: '#e8a24f',
@@ -49,7 +52,7 @@ export function StatsView({ cellar }: StatsViewProps) {
           Statistiques
         </h1>
         <p className="text-sm text-[#8e8276] mt-2">
-          Vue d’ensemble de votre stock actif, valorisation et équilibre de garde.
+          Vue d’ensemble de votre stock actif, valorisation, casiers et équilibre de garde.
         </p>
       </div>
 
@@ -90,64 +93,33 @@ export function StatsView({ cellar }: StatsViewProps) {
         ))}
       </div>
 
+      {/* Casiers en camembert (PLOC-style global + per-rack pie charts) */}
+      <CavePieOverview
+        cellar={cellar}
+        onOpenZoneRack={onOpenZoneRack}
+        onFilterByZoneColor={onFilterByZoneColor}
+        compact
+      />
+
       {/* Charts 2x2 grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* 1. By color (Donut SVG) */}
+        {/* 1. By color (interactive SVG camembert) */}
         <section className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-5">
           <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
             Répartition par couleur
           </h2>
-          {stats.totalBottles === 0 ? (
-            <p className="text-sm text-[#8a7e72]">Aucune bouteille en stock.</p>
-          ) : (
-            <div className="flex flex-col sm:flex-row items-center gap-6">
-              <div className="relative w-36 h-36 shrink-0">
-                <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90" aria-label="Graphique répartition par couleur">
-                  <circle cx="70" cy="70" r={donutRadius} fill="none" stroke="#241f1c" strokeWidth="18" />
-                  {donutSlices.map((slice) => (
-                    <circle
-                      key={slice.color}
-                      cx="70"
-                      cy="70"
-                      r={donutRadius}
-                      fill="none"
-                      stroke={slice.fill}
-                      strokeWidth="18"
-                      strokeDasharray={slice.strokeDasharray}
-                      strokeDashoffset={slice.strokeDashoffset}
-                    />
-                  ))}
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="font-mono text-xl font-medium text-[#f4efe8] tabular-nums">
-                    {stats.totalBottles}
-                  </span>
-                  <span className="text-[10px] text-[#8a7e72]">bouteilles</span>
-                </div>
-              </div>
-
-              <div className="flex-1 w-full space-y-2.5 text-sm">
-                {donutSlices.map((item) => (
-                  <div key={item.color} className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        aria-hidden="true"
-                        className="w-3 h-3 rounded-sm shrink-0"
-                        style={{ backgroundColor: item.fill }}
-                      />
-                      <span className="text-[#f4efe8] truncate">{item.color}</span>
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0 font-mono tabular-nums text-xs">
-                      <span className="text-[#f4efe8]">{item.bottles} bt</span>
-                      <span className="text-[#8a7e72] w-10 text-right">
-                        {Math.round(item.ratio * 100)}%
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <PieChart
+            slices={colorSlices}
+            size={156}
+            innerRadiusRatio={0}
+            ariaLabel="Camembert répartition par couleur"
+            emptyLabel="Aucune bouteille en stock."
+            onSliceClick={
+              onFilterByColor
+                ? (slice) => onFilterByColor(slice.id as WineColor)
+                : undefined
+            }
+          />
         </section>
 
         {/* 2. By maturity / apogée window */}

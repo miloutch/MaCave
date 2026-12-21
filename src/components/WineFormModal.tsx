@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Sparkles, Camera, Loader2, Check, AlertCircle, Package } from 'lucide-react';
+import { X, Sparkles, Camera, Loader2, Check, AlertCircle, Package, ImagePlus } from 'lucide-react';
 import type {
   GeminiWineEnrichment,
   UnplacedBottle,
@@ -10,6 +10,7 @@ import { enrichWineWithGemini, readImageAsDataUrl } from '../utils/geminiClient'
 import { parseFrenchNumber } from '../utils/plocParser';
 import { WINE_COLORS } from '../utils/wineTheme';
 import { WineBottleThumb } from './WineBottleThumb';
+import { RealPhotoPickerModal } from './RealPhotoPickerModal';
 
 interface WineFormModalProps {
   open: boolean;
@@ -44,6 +45,8 @@ interface FormState {
   tags: string;
   commentaires: string;
   photoUrl: string;
+  photoSource?: 'manual' | 'web' | 'studio';
+  photoSourceDomain?: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -67,6 +70,8 @@ const EMPTY_FORM: FormState = {
   tags: '',
   commentaires: '',
   photoUrl: '',
+  photoSource: undefined,
+  photoSourceDomain: undefined,
 };
 
 function wineToForm(w: Wine): FormState {
@@ -91,6 +96,8 @@ function wineToForm(w: Wine): FormState {
     tags: w.tags,
     commentaires: w.commentaires,
     photoUrl: w.photoUrl || '',
+    photoSource: w.photoSource,
+    photoSourceDomain: w.photoSourceDomain,
   };
 }
 
@@ -120,6 +127,7 @@ export function WineFormModal({
   const [aiError, setAiError] = useState('');
   const [aiPreview, setAiPreview] = useState<GeminiWineEnrichment | null>(null);
   const [aiApplied, setAiApplied] = useState(false);
+  const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const photoFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -166,7 +174,12 @@ export function WineFormModal({
     if (!file) return;
     try {
       const dataUrl = await readImageAsDataUrl(file);
-      handleField('photoUrl', dataUrl);
+      setForm((prev) => ({
+        ...prev,
+        photoUrl: dataUrl,
+        photoSource: 'manual',
+        photoSourceDomain: undefined,
+      }));
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Impossible de charger la photo.');
     }
@@ -254,6 +267,8 @@ export function WineFormModal({
       aiFoodPairings: aiPreview?.food_pairings ?? initialWine?.aiFoodPairings,
       aiEstimationNote: aiPreview?.estimation_note ?? initialWine?.aiEstimationNote,
       photoUrl: form.photoUrl || undefined,
+      photoSource: form.photoUrl ? form.photoSource ?? 'manual' : undefined,
+      photoSourceDomain: form.photoUrl ? form.photoSourceDomain : undefined,
     };
 
     onSaveWine(wine, isEditing ? null : targetSlot);
@@ -266,6 +281,7 @@ export function WineFormModal({
     cepages: form.cepages,
     nom: form.nom,
     photoUrl: form.photoUrl || undefined,
+    photoSource: form.photoSource,
   };
 
   const inputCls =
@@ -382,25 +398,43 @@ export function WineFormModal({
                   </div>
                   <p className="text-[11px] text-[#8e8276]">
                     {form.photoUrl
-                      ? 'Photo personnalisée enregistrée localement.'
-                      : 'Photo studio assortie automatiquement selon le type de vin.'}
+                      ? form.photoSource === 'web' && form.photoSourceDomain
+                        ? `Vraie étiquette enregistrée localement (${form.photoSourceDomain}).`
+                        : 'Photo enregistrée localement dans votre navigateur.'
+                      : 'Aucune vraie photo d’étiquette — recherchez-la ou importez-la.'}
                   </p>
-                  <div className="flex items-center gap-3 pt-1">
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      disabled={!form.nom.trim() && !form.producteur.trim()}
+                      onClick={() => setPhotoPickerOpen(true)}
+                      className="text-xs font-medium text-[#e3c994] hover:text-[#f4efe8] disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Chercher la vraie étiquette</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => photoFileInputRef.current?.click()}
-                      className="text-xs text-[#d9bd86] hover:text-[#f4efe8] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="text-xs text-[#bdb2a5] hover:text-[#f4efe8] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{form.photoUrl ? 'Changer la photo' : 'Importer une photo'}</span>
+                      <span>{form.photoUrl ? 'Importer fichier' : 'Importer'}</span>
                     </button>
                     {form.photoUrl && (
                       <button
                         type="button"
-                        onClick={() => handleField('photoUrl', '')}
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            photoUrl: '',
+                            photoSource: undefined,
+                            photoSourceDomain: undefined,
+                          }))
+                        }
                         className="text-xs text-[#c77d88] hover:underline cursor-pointer"
                       >
-                        Utiliser la photo studio
+                        Retirer
                       </button>
                     )}
                     <input
@@ -764,6 +798,27 @@ export function WineFormModal({
           </form>
         )}
       </div>
+
+      <RealPhotoPickerModal
+        open={photoPickerOpen}
+        wine={{
+          nom: form.nom,
+          producteur: form.producteur,
+          millesime: form.millesime ? Number(form.millesime) || null : null,
+          appellation: form.appellation,
+          region: form.region,
+          couleur: form.couleur,
+        }}
+        onClose={() => setPhotoPickerOpen(false)}
+        onSelectPhoto={(dataUrl, domain) => {
+          setForm((prev) => ({
+            ...prev,
+            photoUrl: dataUrl,
+            photoSource: 'web',
+            photoSourceDomain: domain || undefined,
+          }));
+        }}
+      />
     </div>
   );
 }

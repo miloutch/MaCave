@@ -6,7 +6,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   LayoutGrid,
-  Search,
+  List,
   Sparkles,
   BarChart3,
   Wrench,
@@ -20,12 +20,21 @@ import type {
   ImportSummary,
   Producer,
   Wine,
+  WineColor,
+  WineFilterPreset,
 } from './types/cellar';
 import { createEmptyCellar, createSeedCellar } from './data/seedCellar';
 import { loadCellarData, saveCellarData } from './utils/storage';
-import { repairCellarEncoding } from './utils/plocParser';
+import {
+  backfillCellarFromVinsCsv,
+  decodeCsvBytes,
+  repairCellarEncoding,
+} from './utils/plocParser';
+
+const REFERENCE_VINS_CSV_URL = '/assets/aistudio/Vins__2__380c49f9.csv';
 import { countIncompleteWines, isWineIncomplete, mergeBatchEnrichment } from './utils/enrichment';
 import { enrichWinesBatchWithGemini } from './utils/geminiClient';
+import { autoFetchRealBottlePhotos, hasRealBottlePhoto } from './utils/photoClient';
 import {
   consumeOneBottle,
   deleteCellarZone,
@@ -42,12 +51,13 @@ import { StatsView } from './components/StatsView';
 import { ToolsView } from './components/ToolsView';
 import { BottleDrawer } from './components/BottleDrawer';
 import { WineFormModal } from './components/WineFormModal';
+import { RealPhotoPickerModal } from './components/RealPhotoPickerModal';
 import { ZoneModal } from './components/ZoneModal';
 import { ToastHost, type ToastItem, type ToastKind } from './components/ToastHost';
 
 const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: typeof LayoutGrid }> = [
   { id: 'cave', label: 'Cave', icon: LayoutGrid },
-  { id: 'recherche', label: 'Recherche', icon: Search },
+  { id: 'recherche', label: 'Vins', icon: List },
   { id: 'sommelier', label: 'Sommelier', icon: Sparkles },
   { id: 'stats', label: 'Stats', icon: BarChart3 },
   { id: 'outils', label: 'Outils', icon: Wrench },
@@ -58,9 +68,11 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('cave');
   const [activeZoneName, setActiveZoneName] = useState('Casier droite');
+  const [wineFilterPreset, setWineFilterPreset] = useState<WineFilterPreset | null>(null);
   const [viewMode, setViewMode] = useState<CaveViewMode>(() => {
     try {
-      return localStorage.getItem('caveau_view_mode') === 'grid' ? 'grid' : 'rack';
+      const saved = localStorage.getItem('caveau_view_mode');
+      return saved === 'grid' || saved === 'pie' ? saved : 'rack';
     } catch {
       return 'rack';
     }
@@ -100,40 +112,95 @@ export default function App() {
   const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
   const cancelBatchRef = useRef(false);
 
+  // Batch real bottle label photo retrieval state
+  const [photoBatchRunning, setPhotoBatchRunning] = useState(false);
+  const [photoBatchProgress, setPhotoBatchProgress] = useState<{ done: number; total: number } | null>(null);
+  const cancelPhotoBatchRef = useRef(false);
+  const [pickerWine, setPickerWine] = useState<Wine | null>(null);
+
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  // Mobile / browser Back button history stack
+  const tabHistoryRef = useRef<AppTab[]>([]);
+  const searchBackRef = useRef<(() => boolean) | null>(null);
+  const sentinelPushedRef = useRef(false);
+  const handleRegisterSearchBack = useCallback((fn: (() => boolean) | null) => {
+    searchBackRef.current = fn;
+  }, []);
+
+  const navigateToTab = useCallback((nextTab: AppTab) => {
+    setActiveTab((prev) => {
+      if (prev === nextTab) return prev;
+      tabHistoryRef.current = [...tabHistoryRef.current.slice(-15), prev];
+      return nextTab;
+    });
+  }, []);
+
+  const canGoBackRef = useRef(false);
+  const performBackStepRef = useRef<() => boolean>(() => false);
 
   const notify = useCallback((message: string, kind: ToastKind = 'success') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev.slice(-3), { id, message, kind }]);
+    const duration = kind === 'error' ? 7500 : 3600;
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3600);
+    }, duration);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Load persisted data from IndexedDB / localStorage on boot (auto-repairing any prior mojibake)
+  // Load persisted data from IndexedDB / localStorage on boot (auto-repairing encoding & backfilling missing fields from attached Excel CSV)
   useEffect(() => {
     let active = true;
-    loadCellarData().then((stored) => {
+    const hydrate = async () => {
+      const stored = await loadCellarData();
       if (!active) return;
       if (stored) {
         const { data: cleaned, fixedCount } = repairCellarEncoding(stored);
-        setCellar(cleaned);
-        if (cleaned.zones[0]) setActiveZoneName(cleaned.zones[0].nom);
-        if (fixedCount > 0) {
-          saveCellarData(cleaned);
+        let nextData = cleaned;
+        let changed = fixedCount > 0;
+        let backfillToast = '';
+
+        try {
+          const res = await fetch(REFERENCE_VINS_CSV_URL);
+          if (res.ok) {
+            const buffer = await res.arrayBuffer();
+            const { text } = decodeCsvBytes(buffer);
+            const bf = backfillCellarFromVinsCsv(nextData, text);
+            if (bf.winesUpdated > 0) {
+              nextData = bf.data;
+              changed = true;
+              backfillToast =
+                bf.vintagesFilled > 0
+                  ? `${bf.winesUpdated} fiche(s) complétée(s) depuis l’Excel (${bf.vintagesFilled} millésime(s) ajouté(s)).`
+                  : `${bf.winesUpdated} fiche(s) complétée(s) depuis l’Excel.`;
+            }
+          }
+        } catch {
+          // Reference CSV optional offline fallback
+        }
+
+        if (!active) return;
+        setCellar(nextData);
+        if (nextData.zones[0]) setActiveZoneName(nextData.zones[0].nom);
+        if (changed) {
+          saveCellarData(nextData);
+        }
+        if (backfillToast) {
+          notify(backfillToast, 'success');
         }
       }
       setHydrated(true);
-    });
+    };
+    hydrate();
     return () => {
       active = false;
     };
-  }, []);
+  }, [notify]);
 
   // Persist changes whenever cellar updates after hydration
   useEffect(() => {
@@ -161,11 +228,95 @@ export default function App() {
   }, [cellar.producers]);
 
   const incompleteCount = useMemo(() => countIncompleteWines(cellar.wines), [cellar.wines]);
+  const missingRealPhotosCount = useMemo(
+    () => cellar.wines.reduce((acc, w) => acc + (hasRealBottlePhoto(w) ? 0 : 1), 0),
+    [cellar.wines]
+  );
 
   const selectedWine = selectedWineId ? winesById.get(selectedWineId) ?? null : null;
   const selectedProducer = selectedWine?.idContact
     ? producersById.get(selectedWine.idContact)
     : undefined;
+  const selectedWineSlots = useMemo(
+    () => (selectedWineId ? cellar.slots.filter((s) => s.idVin === selectedWineId) : []),
+    [cellar.slots, selectedWineId]
+  );
+  const selectedZonesSummary = useMemo(() => {
+    if (selectedWineSlots.length === 0) return '';
+    if (selectedWineSlots.length === 1) {
+      const s = selectedWineSlots[0];
+      return `${s.zoneName} · L${s.ligne} C${s.colonne}`;
+    }
+    const byZone = new Map<string, number>();
+    for (const s of selectedWineSlots) {
+      byZone.set(s.zoneName, (byZone.get(s.zoneName) ?? 0) + 1);
+    }
+    return Array.from(byZone.entries())
+      .map(([name, count]) => `${name} (${count})`)
+      .join(', ');
+  }, [selectedWineSlots]);
+
+  // Wire browser / phone hardware Back button (popstate) to step back cleanly inside Caveau
+  useEffect(() => {
+    const hasOpenOverlay = Boolean(pickerWine || zoneModalOpen || wineModalOpen || selectedWineId);
+    const hasTabBack = tabHistoryRef.current.length > 0 || activeTab !== 'cave';
+    canGoBackRef.current = hasOpenOverlay || hasTabBack;
+
+    if (canGoBackRef.current && !sentinelPushedRef.current) {
+      window.history.pushState({ caveauSentinel: true }, '');
+      sentinelPushedRef.current = true;
+    }
+
+    performBackStepRef.current = () => {
+      const overlayCount = [pickerWine, zoneModalOpen, wineModalOpen, selectedWineId].filter(Boolean).length;
+      if (pickerWine) {
+        setPickerWine(null);
+        return overlayCount > 1 || tabHistoryRef.current.length > 0 || activeTab !== 'cave';
+      }
+      if (zoneModalOpen) {
+        setZoneModalOpen(false);
+        setEditingZone(null);
+        return overlayCount > 1 || tabHistoryRef.current.length > 0 || activeTab !== 'cave';
+      }
+      if (wineModalOpen) {
+        setWineModalOpen(false);
+        setEditingWine(null);
+        setTargetEmptySlot(null);
+        return overlayCount > 1 || tabHistoryRef.current.length > 0 || activeTab !== 'cave';
+      }
+      if (selectedWineId) {
+        setSelectedWineId(null);
+        setSelectedSlot(null);
+        return tabHistoryRef.current.length > 0 || activeTab !== 'cave';
+      }
+      if (activeTab === 'recherche' && searchBackRef.current?.()) {
+        return true;
+      }
+      if (tabHistoryRef.current.length > 0) {
+        const prevTab = tabHistoryRef.current.pop()!;
+        setActiveTab(prevTab);
+        return tabHistoryRef.current.length > 0 || prevTab !== 'cave';
+      }
+      if (activeTab !== 'cave') {
+        setActiveTab('cave');
+        return false;
+      }
+      return false;
+    };
+  }, [pickerWine, zoneModalOpen, wineModalOpen, selectedWineId, activeTab]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      sentinelPushedRef.current = false;
+      const keepSentinel = performBackStepRef.current();
+      if (keepSentinel) {
+        window.history.pushState({ caveauSentinel: true }, '');
+        sentinelPushedRef.current = true;
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Handlers
   const handleConsumeOne = useCallback(
@@ -253,25 +404,38 @@ export default function App() {
     setSelectedSlot(null);
     setPlacingUnplacedId(null);
     setMovingSlot(slot);
-    setActiveTab('cave');
+    navigateToTab('cave');
     setActiveZoneName(slot.zoneName);
     notify('Sélectionnez maintenant une case vide de destination.', 'info');
-  }, [notify]);
+  }, [notify, navigateToTab]);
 
   const handleLocateOnPlan = useCallback(
     (wine: Wine) => {
-      const firstSlot = cellar.slots.find((s) => s.idVin === wine.idVin);
+      const matchingSlots = cellar.slots.filter((s) => s.idVin === wine.idVin);
+      const firstSlot = matchingSlots[0];
       if (!firstSlot) {
         notify(`« ${wine.nom} » n’est pas encore placé sur le plan.`, 'info');
-        setActiveTab('cave');
+        setSelectedWineId(wine.idVin);
+        setSelectedSlot(null);
         return;
       }
+      if (viewMode === 'pie') {
+        handleChangeViewMode('rack');
+      }
+      setMovingSlot(null);
+      setPlacingUnplacedId(null);
+      setSelectedWineId(null);
+      setSelectedSlot(null);
       setActiveZoneName(firstSlot.zoneName);
       setHighlightedWineId(wine.idVin);
-      setActiveTab('cave');
-      notify(`${wine.nom} localisé dans ${firstSlot.zoneName} · L${firstSlot.ligne} C${firstSlot.colonne}.`, 'info');
+      navigateToTab('cave');
+      const qty = matchingSlots.length;
+      notify(
+        `${qty} ${qty > 1 ? 'bouteilles localisées' : 'bouteille localisée'} dans ${firstSlot.zoneName}.`,
+        'info'
+      );
     },
-    [cellar.slots, notify]
+    [cellar.slots, viewMode, handleChangeViewMode, navigateToTab, notify]
   );
 
   const handleOpenAddWineHeader = () => {
@@ -326,9 +490,21 @@ export default function App() {
   };
 
   const handleUpdateWinePhoto = useCallback(
-    (wine: Wine, photoUrl: string) => {
-      setCellar((prev) => upsertWine(prev, { ...wine, photoUrl }));
-      notify(`Photo mise à jour pour « ${wine.nom} ».`);
+    (
+      wine: Wine,
+      photoUrl: string,
+      photoSource: 'manual' | 'web' | 'studio' = 'manual',
+      photoSourceDomain?: string
+    ) => {
+      setCellar((prev) =>
+        upsertWine(prev, {
+          ...wine,
+          photoUrl: photoUrl || undefined,
+          photoSource: photoUrl ? photoSource : undefined,
+          photoSourceDomain: photoUrl ? photoSourceDomain : undefined,
+        })
+      );
+      notify(`Vraie photo enregistrée pour « ${wine.nom} ».`);
     },
     [notify]
   );
@@ -407,9 +583,128 @@ export default function App() {
     notify(`${fixedCount} champ(s) avec caractères spéciaux corrigés.`);
   }, [cellar, notify]);
 
+  const handleBackfillFromExcel = useCallback(async () => {
+    try {
+      const res = await fetch(REFERENCE_VINS_CSV_URL);
+      if (!res.ok) {
+        throw new Error('Fichier Excel Vins (2).csv introuvable.');
+      }
+      const buffer = await res.arrayBuffer();
+      const { text } = decodeCsvBytes(buffer);
+      const { data: repaired } = repairCellarEncoding(cellar);
+      const bf = backfillCellarFromVinsCsv(repaired, text);
+      if (bf.winesUpdated === 0) {
+        notify(
+          bf.winesMatched > 0
+            ? `Toutes les données disponibles dans Vins (2).csv sont déjà renseignées (${bf.winesMatched} référence(s) vérifiée(s)).`
+            : 'Aucune référence de votre cave actuelle ne correspond au fichier Vins (2).csv.',
+          'info'
+        );
+        return;
+      }
+      setCellar(bf.data);
+      notify(
+        bf.vintagesFilled > 0
+          ? `${bf.winesUpdated} vin(s) complété(s) depuis Vins (2).csv (${bf.vintagesFilled} millésime(s) et ${bf.fieldsFilled} champ(s) remplis).`
+          : `${bf.winesUpdated} vin(s) complété(s) depuis Vins (2).csv (${bf.fieldsFilled} champ(s) remplis).`
+      );
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Erreur lors de la synchronisation depuis l’Excel.',
+        'error'
+      );
+    }
+  }, [cellar, notify]);
+
   const handleCancelBatchEnrich = useCallback(() => {
     cancelBatchRef.current = true;
   }, []);
+
+  const handleCancelBatchPhotos = useCallback(() => {
+    cancelPhotoBatchRef.current = true;
+  }, []);
+
+  const handleRunBatchPhotos = useCallback(
+    async (overwriteExisting = false) => {
+      if (photoBatchRunning) return;
+      const targets = overwriteExisting
+        ? cellar.wines
+        : cellar.wines.filter((w) => !hasRealBottlePhoto(w));
+
+      const listToProcess = targets.length > 0 ? targets : cellar.wines;
+      if (listToProcess.length === 0) {
+        notify('Aucun vin dans la cave.', 'info');
+        return;
+      }
+
+      cancelPhotoBatchRef.current = false;
+      setPhotoBatchRunning(true);
+      setPhotoBatchProgress({ done: 0, total: listToProcess.length });
+
+      const CHUNK_SIZE = 4;
+      let foundTotal = 0;
+      let failedChunks = 0;
+
+      try {
+        for (let i = 0; i < listToProcess.length; i += CHUNK_SIZE) {
+          if (cancelPhotoBatchRef.current) {
+            notify(`Récupération interrompue (${foundTotal} vraies photos enregistrées).`, 'info');
+            break;
+          }
+          const chunk = listToProcess.slice(i, i + CHUNK_SIZE);
+          try {
+            const results = await autoFetchRealBottlePhotos(chunk);
+            const hitMap = new Map(results.map((r) => [r.idVin, r]));
+
+            if (hitMap.size > 0) {
+              setCellar((prev) => ({
+                ...prev,
+                updatedAt: new Date().toISOString(),
+                wines: prev.wines.map((w) => {
+                  const hit = hitMap.get(w.idVin);
+                  if (!hit) return w;
+                  return {
+                    ...w,
+                    photoUrl: hit.dataUrl,
+                    photoSource: 'web',
+                    photoSourceDomain: hit.sourceDomain || undefined,
+                  };
+                }),
+              }));
+            }
+            foundTotal += results.length;
+          } catch {
+            failedChunks++;
+          }
+
+          setPhotoBatchProgress({
+            done: Math.min(listToProcess.length, i + chunk.length),
+            total: listToProcess.length,
+          });
+        }
+
+        if (!cancelPhotoBatchRef.current) {
+          if (foundTotal > 0) {
+            const remaining = Math.max(0, listToProcess.length - foundTotal);
+            notify(
+              remaining > 0
+                ? `${foundTotal} vraie(s) photo(s) enregistrée(s). ${remaining} référence(s) restent à choisir manuellement dans Outils.`
+                : `${foundTotal} vraie(s) photo(s) d’étiquette enregistrée(s) localement.`
+            );
+          } else if (failedChunks > 0) {
+            notify('Erreur réseau pendant la récupération des photos. Réessayez dans un instant.', 'error');
+          } else {
+            notify('Aucune nouvelle photo exacte trouvée. Utilisez le choix manuel ou importez vos photos dans Outils.', 'info');
+          }
+        }
+      } finally {
+        setPhotoBatchRunning(false);
+        setPhotoBatchProgress(null);
+        cancelPhotoBatchRef.current = false;
+      }
+    },
+    [photoBatchRunning, cellar.wines, notify]
+  );
 
   const handleRunBatchEnrich = useCallback(
     async (overwriteExisting = false) => {
@@ -428,7 +723,7 @@ export default function App() {
       setBatchRunning(true);
       setBatchProgress({ done: 0, total: listToProcess.length });
 
-      const CHUNK_SIZE = 6;
+      const CHUNK_SIZE = 15;
       let enrichedTotal = 0;
 
       try {
@@ -485,7 +780,7 @@ export default function App() {
           {/* Zone 1: Single wordmark */}
           <button
             type="button"
-            onClick={() => setActiveTab('cave')}
+            onClick={() => navigateToTab('cave')}
             className="font-serif text-[26px] font-medium tracking-tight text-[#f4efe8] whitespace-nowrap shrink-0 cursor-pointer"
           >
             Caveau
@@ -499,7 +794,7 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => navigateToTab(item.id)}
                   aria-current={active ? 'page' : undefined}
                   className={`relative py-1 text-[13px] font-medium tracking-wide transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active ? 'text-[#f4efe8]' : 'text-[#8e8276] hover:text-[#e6dfd5]'
@@ -546,6 +841,9 @@ export default function App() {
             incompleteCount={incompleteCount}
             batchRunning={batchRunning}
             batchProgress={batchProgress}
+            missingRealPhotosCount={missingRealPhotosCount}
+            photoBatchRunning={photoBatchRunning}
+            photoBatchProgress={photoBatchProgress}
             onChangeViewMode={handleChangeViewMode}
             onSelectZone={(name) => setActiveZoneName(name)}
             onOpenNewZone={() => {
@@ -566,6 +864,11 @@ export default function App() {
             onCancelPlaceUnplaced={() => setPlacingUnplacedId(null)}
             onClearHighlight={() => setHighlightedWineId(null)}
             onRunBatchEnrich={() => handleRunBatchEnrich(false)}
+            onRunBatchPhotos={() => handleRunBatchPhotos(false)}
+            onFilterWinesByZoneColor={(zoneName, color) => {
+              setWineFilterPreset({ zone: zoneName, color: color ?? '', nonce: Date.now() });
+              navigateToTab('recherche');
+            }}
           />
         )}
 
@@ -574,12 +877,16 @@ export default function App() {
             wines={cellar.wines}
             slots={cellar.slots}
             zones={cellar.zones}
+            unplaced={cellar.unplaced}
+            filterPreset={wineFilterPreset}
+            onClearFilterPreset={() => setWineFilterPreset(null)}
             onSelectWine={(wine, firstSlot) => {
               setSelectedWineId(wine.idVin);
               setSelectedSlot(firstSlot ?? null);
             }}
             onLocateOnPlan={handleLocateOnPlan}
             onConsumeOne={handleConsumeOne}
+            onRegisterBackHandler={handleRegisterSearchBack}
           />
         )}
 
@@ -592,7 +899,24 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'stats' && <StatsView cellar={cellar} />}
+        {activeTab === 'stats' && (
+          <StatsView
+            cellar={cellar}
+            onOpenZoneRack={(zoneName) => {
+              setActiveZoneName(zoneName);
+              handleChangeViewMode('rack');
+              navigateToTab('cave');
+            }}
+            onFilterByZoneColor={(zoneName, color) => {
+              setWineFilterPreset({ zone: zoneName, color: color ?? '', nonce: Date.now() });
+              navigateToTab('recherche');
+            }}
+            onFilterByColor={(color: WineColor) => {
+              setWineFilterPreset({ color, nonce: Date.now() });
+              navigateToTab('recherche');
+            }}
+          />
+        )}
 
         {activeTab === 'outils' && (
           <ToolsView
@@ -600,13 +924,21 @@ export default function App() {
             incompleteCount={incompleteCount}
             batchRunning={batchRunning}
             batchProgress={batchProgress}
+            missingRealPhotosCount={missingRealPhotosCount}
+            photoBatchRunning={photoBatchRunning}
+            photoBatchProgress={photoBatchProgress}
             onImportResult={handleImportResult}
             onRestoreJson={handleRestoreJson}
             onResetDemo={handleResetDemo}
             onClearAll={handleClearAll}
             onRunBatchEnrich={handleRunBatchEnrich}
             onCancelBatchEnrich={handleCancelBatchEnrich}
+            onRunBatchPhotos={handleRunBatchPhotos}
+            onCancelBatchPhotos={handleCancelBatchPhotos}
+            onOpenRealPhotoPicker={(wine) => setPickerWine(wine)}
+            onUpdateWinePhoto={handleUpdateWinePhoto}
             onRepairEncoding={handleRepairEncoding}
+            onBackfillFromExcel={handleBackfillFromExcel}
             onNotify={notify}
           />
         )}
@@ -625,7 +957,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => navigateToTab(item.id)}
                 aria-current={active ? 'page' : undefined}
                 className={`flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
                   active ? 'text-[#e0c38e]' : 'text-[#8a7e72]'
@@ -643,17 +975,21 @@ export default function App() {
       <BottleDrawer
         wine={selectedWine}
         slot={selectedSlot}
+        matchingSlotCount={selectedWineSlots.length}
+        matchingZonesSummary={selectedZonesSummary}
         producer={selectedProducer}
         onClose={() => {
           setSelectedWineId(null);
           setSelectedSlot(null);
         }}
+        onLocateInRacks={handleLocateOnPlan}
         onConsume={handleConsumeOne}
         onStartMove={handleStartMove}
         onEnrich={handleEnrichWine}
         onEdit={handleEditWine}
         onDelete={handleDeleteWine}
         onUpdatePhoto={handleUpdateWinePhoto}
+        onOpenRealPhotoPicker={(wine) => setPickerWine(wine)}
       />
 
       {/* Add / Edit Wine Modal (with Gemini Enrichment & Unplaced Picker) */}
@@ -684,6 +1020,19 @@ export default function App() {
         }}
         onSave={handleSaveZone}
         onDelete={handleDeleteZone}
+      />
+
+      {/* Real bottle label photo picker (from BottleDrawer) */}
+      <RealPhotoPickerModal
+        open={Boolean(pickerWine)}
+        wine={pickerWine}
+        onClose={() => setPickerWine(null)}
+        onSelectPhoto={(dataUrl, domain) => {
+          if (pickerWine) {
+            handleUpdateWinePhoto(pickerWine, dataUrl, 'web', domain || undefined);
+          }
+          setPickerWine(null);
+        }}
       />
 
       {/* Toast Notifications */}

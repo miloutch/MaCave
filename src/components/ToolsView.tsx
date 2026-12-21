@@ -12,8 +12,13 @@ import {
   Sparkles,
   Loader2,
   Wand2,
+  ImagePlus,
+  Camera,
+  Search,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import type { CellarData, ImportMode, ImportSummary } from '../types/cellar';
+import type { CellarData, ImportMode, ImportSummary, Wine } from '../types/cellar';
 import {
   decodeCsvBytes,
   detectPlocFileKind,
@@ -23,7 +28,8 @@ import {
   importPlocFiles,
   parseCsvRecords,
 } from '../utils/plocParser';
-import { checkGeminiStatus } from '../utils/geminiClient';
+import { checkGeminiStatus, readImageAsDataUrl } from '../utils/geminiClient';
+import { hasRealBottlePhoto } from '../utils/photoClient';
 
 const RACK_IMG = '/src/assets/images/cellar_rack_accent_1797782899688.jpg';
 
@@ -39,13 +45,26 @@ interface ToolsViewProps {
   incompleteCount: number;
   batchRunning: boolean;
   batchProgress: { done: number; total: number } | null;
+  missingRealPhotosCount: number;
+  photoBatchRunning: boolean;
+  photoBatchProgress: { done: number; total: number } | null;
   onImportResult: (data: CellarData, summary: ImportSummary) => void;
   onRestoreJson: (data: CellarData) => void;
   onResetDemo: () => void;
   onClearAll: () => void;
   onRunBatchEnrich: (overwriteExisting: boolean) => void;
   onCancelBatchEnrich: () => void;
+  onRunBatchPhotos: (overwriteExisting: boolean) => void;
+  onCancelBatchPhotos: () => void;
+  onOpenRealPhotoPicker: (wine: Wine) => void;
+  onUpdateWinePhoto: (
+    wine: Wine,
+    photoUrl: string,
+    photoSource?: 'manual' | 'web' | 'studio',
+    photoSourceDomain?: string
+  ) => void;
   onRepairEncoding: () => void;
+  onBackfillFromExcel: () => void;
   onNotify: (message: string, kind?: 'success' | 'error' | 'info') => void;
 }
 
@@ -66,13 +85,21 @@ export function ToolsView({
   incompleteCount,
   batchRunning,
   batchProgress,
+  missingRealPhotosCount,
+  photoBatchRunning,
+  photoBatchProgress,
   onImportResult,
   onRestoreJson,
   onResetDemo,
   onClearAll,
   onRunBatchEnrich,
   onCancelBatchEnrich,
+  onRunBatchPhotos,
+  onCancelBatchPhotos,
+  onOpenRealPhotoPicker,
+  onUpdateWinePhoto,
   onRepairEncoding,
+  onBackfillFromExcel,
   onNotify,
 }: ToolsViewProps) {
   const [vinsFile, setVinsFile] = useState<LoadedFile | null>(null);
@@ -80,6 +107,10 @@ export function ToolsView({
   const [producteursFile, setProducteursFile] = useState<LoadedFile | null>(null);
   const [importMode, setImportMode] = useState<ImportMode>('merge');
   const [overwriteAi, setOverwriteAi] = useState(false);
+  const [overwritePhotos, setOverwritePhotos] = useState(false);
+  const [showMissingPhotos, setShowMissingPhotos] = useState(false);
+  const uploadTargetRef = useRef<Wine | null>(null);
+  const singlePhotoInputRef = useRef<HTMLInputElement>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [importError, setImportError] = useState('');
   const [geminiReady, setGeminiReady] = useState<boolean | null>(null);
@@ -387,21 +418,36 @@ export function ToolsView({
             )}
             <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs text-[#bdb2a5]">
-                Complétez automatiquement les appellations, cépages, apogées et notes manquants.
+                Complétez les informations manquantes et récupérez les vraies photos d’étiquettes.
               </span>
-              <button
-                type="button"
-                disabled={batchRunning || cellar.wines.length === 0}
-                onClick={() => onRunBatchEnrich(false)}
-                className="min-h-[36px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] disabled:opacity-45 text-[#14110e] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                {batchRunning ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>Compléter les vins avec l’IA</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={photoBatchRunning || cellar.wines.length === 0}
+                  onClick={() => onRunBatchPhotos(false)}
+                  className="min-h-[36px] px-4 rounded-full bg-[#7c2434] hover:bg-[#932c3f] disabled:opacity-45 text-[#f4efe8] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {photoBatchRunning ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>Récupérer les vraies photos</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={batchRunning || cellar.wines.length === 0}
+                  onClick={() => onRunBatchEnrich(false)}
+                  className="min-h-[36px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] disabled:opacity-45 text-[#14110e] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {batchRunning ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>Compléter avec l’IA</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -421,14 +467,24 @@ export function ToolsView({
                 : `Les ${cellar.wines.length} références de votre cave sont complètes.`}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onRepairEncoding}
-            className="min-h-[36px] px-3.5 rounded-full border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] text-xs text-[#e6dfd5] inline-flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap cursor-pointer"
-          >
-            <Wand2 className="w-3.5 h-3.5 text-[#c9a86c]" aria-hidden="true" />
-            <span>Réparer les accents</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={onBackfillFromExcel}
+              className="min-h-[36px] px-3.5 rounded-full border border-[#c9a86c]/40 bg-[#1f1912] hover:bg-[#2a2218] text-xs text-[#e3c994] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[#c9a86c]" aria-hidden="true" />
+              <span>Compléter depuis l’Excel</span>
+            </button>
+            <button
+              type="button"
+              onClick={onRepairEncoding}
+              className="min-h-[36px] px-3.5 rounded-full border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] text-xs text-[#e6dfd5] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Wand2 className="w-3.5 h-3.5 text-[#c9a86c]" aria-hidden="true" />
+              <span>Réparer les accents</span>
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-white/[0.06]">
@@ -484,6 +540,163 @@ export function ToolsView({
             <p className="text-[11px] font-mono tabular-nums text-[#c9a86c]">
               Analyse Gemini en cours : {batchProgress.done} / {batchProgress.total} références traitées…
             </p>
+          </div>
+        )}
+      </section>
+
+      {/* 1c. Real bottle & label photos fetcher */}
+      <section className="rounded-2xl border border-white/[0.08] bg-[#14110e] p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-2xl font-medium text-[#f4efe8] flex items-center gap-2">
+              <ImagePlus className="w-5 h-5 text-[#c9a86c]" aria-hidden="true" />
+              Vraies photos & étiquettes
+            </h2>
+            <p className="text-xs text-[#bdb2a5] mt-1">
+              {missingRealPhotosCount > 0
+                ? `${missingRealPhotosCount} référence(s) sur ${cellar.wines.length} n’ont pas encore leur vraie photo de bouteille et d’étiquette. Chaque photo trouvée est téléchargée et enregistrée localement.`
+                : `Les ${cellar.wines.length} références possèdent déjà une vraie photo d’étiquette locale.`}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-white/[0.06]">
+          <label className="flex items-center gap-2 text-xs text-[#e6dfd5] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={!overwritePhotos}
+              onChange={(e) => setOverwritePhotos(!e.target.checked)}
+              className="accent-[#c9a86c] w-4 h-4 rounded"
+            />
+            <span>Conserver les vraies photos déjà présentes</span>
+          </label>
+
+          <div className="flex items-center gap-2">
+            {photoBatchRunning ? (
+              <button
+                type="button"
+                onClick={onCancelBatchPhotos}
+                className="min-h-[38px] px-4 rounded-full border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] text-xs text-[#e6dfd5] cursor-pointer"
+              >
+                Arrêter ({photoBatchProgress ? `${photoBatchProgress.done}/${photoBatchProgress.total}` : '…'})
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={cellar.wines.length === 0}
+                onClick={() => onRunBatchPhotos(overwritePhotos)}
+                className="min-h-[40px] px-5 rounded-full bg-[#7c2434] hover:bg-[#932c3f] disabled:opacity-40 disabled:cursor-not-allowed text-[#f4efe8] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {overwritePhotos
+                    ? `Récupérer toutes les photos (${cellar.wines.length})`
+                    : missingRealPhotosCount > 0
+                      ? `Récupérer ${missingRealPhotosCount} vraies photos`
+                      : `Rechercher à nouveau (${cellar.wines.length})`}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {photoBatchRunning && photoBatchProgress && (
+          <div className="space-y-1.5 pt-1">
+            <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#c9a86c] transition-all duration-300"
+                style={{
+                  width: `${Math.round((photoBatchProgress.done / Math.max(1, photoBatchProgress.total)) * 100)}%`,
+                }}
+              />
+            </div>
+            <p className="text-[11px] font-mono tabular-nums text-[#c9a86c]">
+              Téléchargement des vraies étiquettes : {photoBatchProgress.done} / {photoBatchProgress.total} bouteilles…
+            </p>
+          </div>
+        )}
+
+        {missingRealPhotosCount > 0 && (
+          <div className="pt-2 border-t border-white/[0.06]">
+            <button
+              type="button"
+              onClick={() => setShowMissingPhotos((v) => !v)}
+              className="text-xs text-[#d9bd86] hover:text-[#f0d8a8] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {showMissingPhotos ? (
+                <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {showMissingPhotos
+                  ? 'Masquer les références sans photo'
+                  : `Voir et compléter les ${missingRealPhotosCount} référence(s) sans vraie photo`}
+              </span>
+            </button>
+
+            {showMissingPhotos && (
+              <div className="mt-3 max-h-72 overflow-y-auto divide-y divide-white/[0.05] rounded-xl border border-white/[0.06] bg-[#0e0c0a]">
+                {cellar.wines
+                  .filter((w) => !hasRealBottlePhoto(w))
+                  .map((w) => (
+                    <div
+                      key={w.idVin}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-[#f4efe8] truncate">
+                          {w.nom}
+                          {w.millesime ? ` · ${w.millesime}` : ''}
+                        </p>
+                        <p className="text-[11px] text-[#8e8276] truncate">
+                          {[w.producteur, w.appellation].filter(Boolean).join(' · ') || 'Sans producteur'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onOpenRealPhotoPicker(w)}
+                          className="min-h-[30px] px-2.5 rounded-full border border-[#c9a86c]/40 hover:bg-[#c9a86c]/15 text-[11px] text-[#e0c38e] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Search className="w-3 h-3" aria-hidden="true" />
+                          <span>Chercher</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            uploadTargetRef.current = w;
+                            singlePhotoInputRef.current?.click();
+                          }}
+                          className="min-h-[30px] px-2.5 rounded-full border border-white/[0.12] hover:bg-white/[0.08] text-[11px] text-[#d4cabd] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Camera className="w-3 h-3" aria-hidden="true" />
+                          <span>Photo</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+
+            <input
+              ref={singlePhotoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                const target = uploadTargetRef.current;
+                e.target.value = '';
+                if (!file || !target) return;
+                try {
+                  const dataUrl = await readImageAsDataUrl(file, 960);
+                  onUpdateWinePhoto(target, dataUrl, 'manual');
+                } catch {
+                  onNotify('Impossible de lire cette image.', 'error');
+                }
+              }}
+            />
           </div>
         )}
       </section>
@@ -549,9 +762,11 @@ export function ToolsView({
             </h2>
             <p className="text-xs text-[#bdb2a5] leading-relaxed">
               Les appels à l’API Gemini (enrichissement de fiches, lecture d’étiquettes et Sommelier)
-              passent par le serveur sécurisé de l’application à l’aide de la variable d’environnement{' '}
+              passent par le serveur de l’application à l’aide de{' '}
               <span className="font-mono text-[#e0c38e]">GEMINI_API_KEY</span> configurée dans les Secrets.
-              Aucune clé n’est stockée dans le navigateur.
+              Aucun quota interne n’est appliqué : seule la limite renvoyée par Google Gemini s’applique,
+              avec bascule automatique vers <span className="font-mono text-[#e0c38e]">gemini-3.5-flash-lite</span>{' '}
+              si <span className="font-mono text-[#e0c38e]">gemini-helium</span> atteint son plafond journalier.
             </p>
             <div className="text-xs pt-1">
               {geminiReady === null ? (
