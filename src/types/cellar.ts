@@ -145,6 +145,17 @@ export interface GeminiBatchEnrichmentItem extends GeminiWineEnrichment {
   estimated_price_eur: number | null;
 }
 
+export interface GeminiVoiceParseResult {
+  action?: 'add' | 'remove';
+  quantity: number;
+  wine_query: string;
+  zone_hint: string;
+  bottle_format: string;
+  wine_info: GeminiWineEnrichment & {
+    estimated_price_eur: number | null;
+  };
+}
+
 export interface SommelierPairing {
   idVin: string;
   nom: string;

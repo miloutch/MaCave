@@ -1,6 +1,6 @@
 {
   "name": "Caveau",
   "description": "Gestionnaire de cave à vin local compatible PLOC avec plan 2D interactif, recherche instantanée, statistiques et accords mets-vins Sommelier.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -1,6 +1,11 @@
 export const GEMINI_MODEL_CHAIN = ['gemini-helium', 'gemini-3.5-flash-lite'] as const;
+export const VOICE_MODEL_CHAIN = [
+  'gemini-4-hydrogen',
+  'gemini-helium',
+  'gemini-3.5-flash-lite',
+] as const;
 
-export type GeminiModelId = (typeof GEMINI_MODEL_CHAIN)[number];
+export type GeminiModelId = string;
 
 interface ErrorLike {
   status?: number;

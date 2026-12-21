@@ -9,7 +9,11 @@ import {
   downloadSafeImageAsDataUrl,
   searchRealBottlePhotos,
 } from './server/winePhotoFinder.ts';
-import { formatGeminiError, runGeminiWithFallback } from './server/geminiHelpers.ts';
+import {
+  formatGeminiError,
+  runGeminiWithFallback,
+  VOICE_MODEL_CHAIN,
+} from './server/geminiHelpers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,15 +21,31 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
+const rawGeminiApiKey = process.env.GEMINI_API_KEY?.trim() ?? '';
+const hasGeminiKey = Boolean(rawGeminiApiKey && rawGeminiApiKey !== 'MY_GEMINI_API_KEY');
+
+const sharedAi = hasGeminiKey
+  ? new GoogleGenAI({
+      apiKey: rawGeminiApiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    })
+  : null;
+
+// Audio transcription (gemini-3.5-transcribe) requires v1beta.
+const audioAi = hasGeminiKey
+  ? new GoogleGenAI({
+      apiKey: rawGeminiApiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    })
+  : null;
+
 function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || apiKey.trim().length === 0) {
-    return null;
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
+  return sharedAi;
+}
+
+function getAudioGeminiClient(): GoogleGenAI | null {
+  return audioAi;
 }
 
 function respondGeminiError(res: express.Response, err: unknown) {
@@ -49,8 +69,15 @@ function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | nul
   return { mimeType: match[1], data: match[2] };
 }
 
+function parseAudioDataUrl(dataUrl: string): { mimeType: string; data: string } | null {
+  if (!dataUrl || typeof dataUrl !== 'string') return null;
+  const match = dataUrl.match(/^data:(audio\/[a-zA-Z0-9.+_-]+)(?:;[^,]*)?;base64,(.+)$/);
+  if (!match) return null;
+  return { mimeType: match[1], data: match[2] };
+}
+
 const app = express();
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '16mb' }));
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
@@ -602,6 +629,202 @@ app.post('/api/gemini/sommelier', async (req, res) => {
       },
       modelUsed,
     });
+  } catch (err) {
+    respondGeminiError(res, err);
+  }
+});
+
+app.post('/api/gemini/transcribe', async (req, res) => {
+  const audioClient = getAudioGeminiClient();
+  if (!audioClient) {
+    res.status(503).json({
+      error:
+        'Le service Gemini n’est pas configuré sur le serveur. Ajoutez GEMINI_API_KEY dans les paramètres Secrets.',
+    });
+    return;
+  }
+
+  try {
+    const body = req.body ?? {};
+    const audioDataUrl = typeof body.audioDataUrl === 'string' ? body.audioDataUrl : '';
+    const parsedAudio = parseAudioDataUrl(audioDataUrl);
+    if (!parsedAudio || !parsedAudio.data) {
+      res.status(400).json({ error: 'Enregistrement audio manquant ou invalide.' });
+      return;
+    }
+
+    const interaction = await audioClient.interactions.create(
+      {
+        model: 'gemini-3.5-transcribe',
+        input: [
+          {
+            type: 'audio',
+            mime_type: parsedAudio.mimeType,
+            data: parsedAudio.data,
+          },
+          {
+            type: 'text',
+            text: 'Transcris exactement en français cette commande vocale concernant l’ajout ou le retrait / la suppression de bouteilles de vin (verbe d’action, quantité, nom du vin, château ou domaine, cuvée, millésime, casier éventuel). Renvoie uniquement la transcription, sans commentaire.',
+          },
+        ],
+        store: false,
+      },
+      { maxRetries: 0 }
+    );
+
+    const transcript = interaction.output_text?.trim() ?? '';
+    if (!transcript) {
+      res.status(502).json({ error: 'Aucune parole détectée dans l’enregistrement.' });
+      return;
+    }
+
+    res.json({ transcript });
+  } catch (err) {
+    respondGeminiError(res, Object.assign(err instanceof Error ? err : new Error(String(err)), { geminiModel: 'gemini-3.5-transcribe' }));
+  }
+});
+
+app.post('/api/gemini/voice-parse', async (req, res) => {
+  const ai = getGeminiClient();
+  if (!ai) {
+    res.status(503).json({
+      error:
+        'Le service Gemini n’est pas configuré sur le serveur. Ajoutez GEMINI_API_KEY dans les paramètres Secrets.',
+    });
+    return;
+  }
+
+  try {
+    const body = req.body ?? {};
+    const transcript = typeof body.transcript === 'string' ? body.transcript.trim() : '';
+    const availableZones = Array.isArray(body.availableZones)
+      ? body.availableZones.filter((z: unknown): z is string => typeof z === 'string' && z.trim().length > 0).slice(0, 30)
+      : [];
+
+    if (!transcript) {
+      res.status(400).json({ error: 'Dictez ou saisissez une commande vocale avant d’analyser.' });
+      return;
+    }
+
+    const zoneHintText =
+      availableZones.length > 0
+        ? `Casiers existants dans la cave : ${availableZones.join(', ')}. Si l’utilisateur mentionne un casier proche, renvoie son nom exact dans zone_hint, sinon "".`
+        : 'Si un casier est mentionné, indique-le dans zone_hint, sinon "".';
+
+    const { value: interaction, model: modelUsed } = await runGeminiWithFallback(
+      (model) =>
+        ai.interactions.create(
+          {
+            model,
+            system_instruction:
+              'Tu es un maître sommelier français et assistant de gestion de cave. Tu analyses une commande vocale dictée en français (souvent sans accents ou avec fautes de reconnaissance vocale, ex: "ajoutes 6 bouteilles de chateau chasse spleen 2025" ou "supprime mes 6 chasse spleen 2025"). Tu détermines action="remove" si l’utilisateur veut supprimer, retirer, sortir, boire ou consommer des bouteilles, sinon action="add". Tu extrais la quantité exacte, le nom normalisé du vin avec accents corrects, le format éventuel, le casier mentionné, ET tu génères la fiche œnologique du vin en français. Pour un millésime très récent (ex: 2024, 2025) ou en primeur, appuie-toi sur les caractéristiques du domaine et de l’appellation et précise-le sobrement dans estimation_note.',
+            input: [
+              {
+                type: 'text',
+                text: `Commande vocale : "${transcript}"\n${zoneHintText}\n\nExtrais l’intention (add ou remove), la quantité, le vin et remplis automatiquement toutes les informations du vin en français.`,
+              },
+            ],
+            store: false,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
+                properties: {
+                  action: {
+                    type: 'string',
+                    enum: ['add', 'remove'],
+                    description: 'remove pour supprimer/sortir/boire des bouteilles, sinon add',
+                  },
+                  quantity: {
+                    type: 'integer',
+                    description: 'Nombre de bouteilles concernées (par défaut 1 si non précisé)',
+                  },
+                  wine_query: {
+                    type: 'string',
+                    description: 'Nom complet propre et accentué du vin (ex: Château Chasse-Spleen)',
+                  },
+                  zone_hint: {
+                    type: 'string',
+                    description: 'Nom du casier mentionné si présent, sinon chaîne vide',
+                  },
+                  bottle_format: {
+                    type: 'string',
+                    description: 'Format de bouteille (ex: 75 cl, 150 cl, 37,5 cl)',
+                  },
+                  wine_info: {
+                    type: 'object',
+                    properties: {
+                      producer: { type: 'string', description: 'Producteur / Château / Domaine' },
+                      cuvee: { type: 'string', description: 'Cuvée ou nom spécifique du vin' },
+                      appellation: { type: 'string', description: 'AOC / AOP / IGP' },
+                      region: { type: 'string', description: 'Région viticole' },
+                      country: { type: 'string', description: 'Pays d’origine (ex: France)' },
+                      color: {
+                        type: 'string',
+                        enum: ['Rouge', 'Blanc', 'Rosé', 'Effervescent', 'Liquoreux'],
+                      },
+                      vintage: {
+                        type: ['integer', 'null'],
+                        description: 'Millésime à 4 chiffres ou null si non millésimé',
+                      },
+                      grapes: { type: 'string', description: 'Cépages principaux séparés par des virgules' },
+                      alcohol: { type: 'string', description: 'Degré d’alcool estimé (ex: 13,5)' },
+                      drink_window: { type: 'string', description: 'Fenêtre d’apogée (ex: 2029 - 2040)' },
+                      serving_temp: { type: 'string', description: 'Température de service (ex: 16-17°C)' },
+                      estimated_price_eur: {
+                        type: ['number', 'null'],
+                        description: 'Prix moyen estimé par bouteille 75cl en euros ou null',
+                      },
+                      decanting_advice: { type: 'string', description: 'Conseil d’ouverture / carafage' },
+                      style_notes: { type: 'string', description: 'Profil aromatique et style en 1-2 phrases' },
+                      food_pairings: {
+                        type: 'array',
+                        items: { type: 'string' },
+                        description: '3 à 4 accords mets-vins',
+                      },
+                      estimation_note: {
+                        type: 'string',
+                        description: 'Précision sur le millésime ou le niveau de certitude',
+                      },
+                    },
+                    required: [
+                      'producer',
+                      'cuvee',
+                      'appellation',
+                      'region',
+                      'country',
+                      'color',
+                      'vintage',
+                      'grapes',
+                      'alcohol',
+                      'drink_window',
+                      'serving_temp',
+                      'estimated_price_eur',
+                      'decanting_advice',
+                      'style_notes',
+                      'food_pairings',
+                      'estimation_note',
+                    ],
+                  },
+                },
+                required: ['action', 'quantity', 'wine_query', 'zone_hint', 'bottle_format', 'wine_info'],
+              },
+            },
+          },
+          { maxRetries: 0 }
+        ),
+      VOICE_MODEL_CHAIN
+    );
+
+    const jsonText = interaction.output_text?.trim();
+    if (!jsonText) {
+      res.status(502).json({ error: 'Réponse vide du service Gemini.' });
+      return;
+    }
+
+    const parsed = JSON.parse(jsonText);
+    res.json({ result: parsed, modelUsed });
   } catch (err) {
     respondGeminiError(res, err);
   }

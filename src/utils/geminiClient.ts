@@ -1,6 +1,7 @@
 import type {
   CompactStockItem,
   GeminiBatchEnrichmentItem,
+  GeminiVoiceParseResult,
   GeminiWineEnrichment,
   SommelierResult,
   Wine,
@@ -15,6 +16,41 @@ export async function checkGeminiStatus(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export async function transcribeVoiceAudio(audioDataUrl: string): Promise<string> {
+  const res = await fetch('/api/gemini/transcribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ audioDataUrl }),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    transcript?: string;
+    error?: string;
+  };
+  if (!res.ok || !payload.transcript) {
+    throw new Error(payload.error || 'Impossible de transcrire l’enregistrement vocal.');
+  }
+  return payload.transcript;
+}
+
+export async function parseVoiceWineCommand(params: {
+  transcript: string;
+  availableZones?: string[];
+}): Promise<GeminiVoiceParseResult> {
+  const res = await fetch('/api/gemini/voice-parse', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    result?: GeminiVoiceParseResult;
+    error?: string;
+  };
+  if (!res.ok || !payload.result) {
+    throw new Error(payload.error || 'Impossible d’analyser la commande vocale avec Gemini.');
+  }
+  return payload.result;
 }
 
 export async function enrichWineWithGemini(params: {

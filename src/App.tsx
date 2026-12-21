@@ -11,6 +11,7 @@ import {
   BarChart3,
   Wrench,
   Plus,
+  Mic,
 } from 'lucide-react';
 import type {
   AppTab,
@@ -36,13 +37,14 @@ import { countIncompleteWines, isWineIncomplete, mergeBatchEnrichment } from './
 import { enrichWinesBatchWithGemini } from './utils/geminiClient';
 import { autoFetchRealBottlePhotos, hasRealBottlePhoto } from './utils/photoClient';
 import {
-  consumeOneBottle,
+  consumeBottles,
   deleteCellarZone,
   deleteWineReference,
   moveBottleSlot,
   placeUnplacedBottle,
   upsertCellarZone,
   upsertWine,
+  type SlotCoord,
 } from './utils/cellarActions';
 import { CaveView, type CaveViewMode } from './components/CaveView';
 import { SearchView } from './components/SearchView';
@@ -51,6 +53,8 @@ import { StatsView } from './components/StatsView';
 import { ToolsView } from './components/ToolsView';
 import { BottleDrawer } from './components/BottleDrawer';
 import { WineFormModal } from './components/WineFormModal';
+import { VoiceAddModal } from './components/VoiceAddModal';
+import { ConsumeConfirmModal } from './components/ConsumeConfirmModal';
 import { RealPhotoPickerModal } from './components/RealPhotoPickerModal';
 import { ZoneModal } from './components/ZoneModal';
 import { ToastHost, type ToastItem, type ToastKind } from './components/ToastHost';
@@ -106,6 +110,14 @@ export default function App() {
 
   const [zoneModalOpen, setZoneModalOpen] = useState(false);
   const [editingZone, setEditingZone] = useState<CellarZone | null>(null);
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [pendingConsume, setPendingConsume] = useState<{
+    wine: Wine;
+    preferredSlot?: CellarSlot;
+    preferredZoneName?: string;
+    initialCount?: number;
+    voiceCommandTranscript?: string;
+  } | null>(null);
 
   // Batch AI enrichment state
   const [batchRunning, setBatchRunning] = useState(false);
@@ -256,9 +268,15 @@ export default function App() {
       .join(', ');
   }, [selectedWineSlots]);
 
+  const livePendingWine = pendingConsume
+    ? winesById.get(pendingConsume.wine.idVin) ?? pendingConsume.wine
+    : null;
+
   // Wire browser / phone hardware Back button (popstate) to step back cleanly inside Caveau
   useEffect(() => {
-    const hasOpenOverlay = Boolean(pickerWine || zoneModalOpen || wineModalOpen || selectedWineId);
+    const hasOpenOverlay = Boolean(
+      pendingConsume || pickerWine || voiceModalOpen || zoneModalOpen || wineModalOpen || selectedWineId
+    );
     const hasTabBack = tabHistoryRef.current.length > 0 || activeTab !== 'cave';
     canGoBackRef.current = hasOpenOverlay || hasTabBack;
 
@@ -268,9 +286,24 @@ export default function App() {
     }
 
     performBackStepRef.current = () => {
-      const overlayCount = [pickerWine, zoneModalOpen, wineModalOpen, selectedWineId].filter(Boolean).length;
+      const overlayCount = [
+        pendingConsume,
+        pickerWine,
+        voiceModalOpen,
+        zoneModalOpen,
+        wineModalOpen,
+        selectedWineId,
+      ].filter(Boolean).length;
+      if (pendingConsume) {
+        setPendingConsume(null);
+        return overlayCount > 1 || tabHistoryRef.current.length > 0 || activeTab !== 'cave';
+      }
       if (pickerWine) {
         setPickerWine(null);
+        return overlayCount > 1 || tabHistoryRef.current.length > 0 || activeTab !== 'cave';
+      }
+      if (voiceModalOpen) {
+        setVoiceModalOpen(false);
         return overlayCount > 1 || tabHistoryRef.current.length > 0 || activeTab !== 'cave';
       }
       if (zoneModalOpen) {
@@ -303,7 +336,7 @@ export default function App() {
       }
       return false;
     };
-  }, [pickerWine, zoneModalOpen, wineModalOpen, selectedWineId, activeTab]);
+  }, [pendingConsume, pickerWine, voiceModalOpen, zoneModalOpen, wineModalOpen, selectedWineId, activeTab]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -321,23 +354,61 @@ export default function App() {
   // Handlers
   const handleConsumeOne = useCallback(
     (wine: Wine, slot?: CellarSlot) => {
-      const result = consumeOneBottle(
-        cellar,
-        wine.idVin,
-        slot
-          ? { zoneName: slot.zoneName, ligne: slot.ligne, colonne: slot.colonne }
-          : undefined
-      );
+      if (wine.stock <= 0) {
+        notify(`Aucune bouteille de « ${wine.nom} » en stock.`, 'info');
+        return;
+      }
+      setPendingConsume({ wine, preferredSlot: slot });
+    },
+    [notify]
+  );
+
+  const handleConfirmConsume = useCallback(
+    (wine: Wine, selectedSlots: SlotCoord[], count: number, tastingNote?: string) => {
+      const result = consumeBottles(cellar, wine.idVin, selectedSlots, count, tastingNote);
+      const totalRemoved = result.removedSlots.length + result.unplacedConsumedCount;
+      if (totalRemoved === 0) {
+        setPendingConsume(null);
+        notify(`Aucune bouteille de « ${wine.nom} » n’a pu être sortie.`, 'info');
+        return;
+      }
+
       setCellar(result.data);
-      notify(`1 bouteille de « ${wine.nom} » sortie de la cave.`);
-      // Close drawer if the exact slot was removed or stock reached 0
+      setPendingConsume(null);
+
+      if (result.removedSlots.length === 1 && totalRemoved === 1) {
+        const rs = result.removedSlots[0];
+        notify(`1 bouteille de « ${wine.nom} » sortie (${rs.zoneName} · L${rs.ligne} C${rs.colonne}).`);
+      } else if (result.removedSlots.length > 0) {
+        const first = result.removedSlots[0];
+        const extra = result.removedSlots.length > 1 ? ` + ${result.removedSlots.length - 1}` : '';
+        notify(
+          `${totalRemoved} ${totalRemoved > 1 ? 'bouteilles' : 'bouteille'} de « ${wine.nom} » ${totalRemoved > 1 ? 'sorties' : 'sortie'} (${first.zoneName} · L${first.ligne} C${first.colonne}${extra}).`
+        );
+      } else {
+        notify(
+          `${totalRemoved} ${totalRemoved > 1 ? 'bouteilles' : 'bouteille'} de « ${wine.nom} » ${totalRemoved > 1 ? 'sorties' : 'sortie'} (hors plan).`
+        );
+      }
+
       const updatedWine = result.data.wines.find((w) => w.idVin === wine.idVin);
-      if (slot || !updatedWine || updatedWine.stock <= 0) {
+      if (!updatedWine || updatedWine.stock <= 0) {
+        setSelectedWineId(null);
+        setSelectedSlot(null);
+      } else if (
+        selectedSlot &&
+        result.removedSlots.some(
+          (rs) =>
+            rs.zoneName === selectedSlot.zoneName &&
+            rs.ligne === selectedSlot.ligne &&
+            rs.colonne === selectedSlot.colonne
+        )
+      ) {
         setSelectedWineId(null);
         setSelectedSlot(null);
       }
     },
-    [cellar, notify]
+    [cellar, selectedSlot, notify]
   );
 
   const handleClickOccupiedSlot = useCallback(
@@ -480,6 +551,29 @@ export default function App() {
           ? `« ${wine.nom} » ajouté en ${targetSlot.zoneName} · L${targetSlot.ligne} C${targetSlot.colonne}.`
           : `« ${wine.nom} » ajouté à la cave.`
     );
+  };
+
+  const handleSaveVoiceWine = (wine: Wine, selectedSlots: SlotCoord[]) => {
+    const next = upsertWine(cellar, wine, selectedSlots);
+    setCellar(next);
+    setVoiceModalOpen(false);
+
+    if (selectedSlots.length > 0) {
+      if (viewMode === 'pie') {
+        handleChangeViewMode('rack');
+      }
+      setActiveZoneName(selectedSlots[0].zoneName);
+      setHighlightedWineId(wine.idVin);
+      navigateToTab('cave');
+      const unplacedCount = Math.max(0, wine.stock - selectedSlots.length);
+      notify(
+        unplacedCount > 0
+          ? `${selectedSlots.length} bouteille(s) de « ${wine.nom} » placée(s) en ${selectedSlots[0].zoneName} (${unplacedCount} à placer).`
+          : `${selectedSlots.length} ${selectedSlots.length > 1 ? 'bouteilles' : 'bouteille'} de « ${wine.nom} » ajoutée(s) en ${selectedSlots[0].zoneName}.`
+      );
+    } else {
+      notify(`« ${wine.nom} » (${wine.stock}) ajouté aux bouteilles à placer.`);
+    }
   };
 
   const handleDeleteWine = (wine: Wine) => {
@@ -812,16 +906,28 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Single primary CTA */}
-          <button
-            type="button"
-            onClick={handleOpenAddWineHeader}
-            className="min-h-[36px] md:min-h-[38px] px-4 rounded-full bg-[#7c2434] hover:bg-[#932c3f] text-xs font-medium text-[#f4efe8] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Ajouter un vin</span>
-            <span className="sm:hidden">Vin</span>
-          </button>
+          {/* Zone 3: Voice command & primary CTA */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setVoiceModalOpen(true)}
+              aria-label="Commande vocale : ajouter ou sortir des bouteilles"
+              title="Commande vocale (ajouter ou supprimer)"
+              className="min-h-[36px] min-w-[36px] md:min-h-[38px] md:px-3.5 rounded-full border border-white/[0.1] bg-[#1b1613] hover:border-[#c9a86c]/55 hover:bg-[#241d18] text-xs font-medium text-[#e3c994] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Mic className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Voix</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenAddWineHeader}
+              className="min-h-[36px] md:min-h-[38px] px-4 rounded-full bg-[#7c2434] hover:bg-[#932c3f] text-xs font-medium text-[#f4efe8] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Ajouter un vin</span>
+              <span className="sm:hidden">Vin</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -1009,6 +1115,26 @@ export default function App() {
         onPlaceUnplaced={handlePlaceFromModal}
       />
 
+      {/* Voice Command Modal (Add or Remove via Speech -> Casier Pointer / Confirmation) */}
+      <VoiceAddModal
+        open={voiceModalOpen}
+        zones={cellar.zones}
+        slots={cellar.slots}
+        winesById={winesById}
+        defaultZoneName={activeZoneName}
+        onClose={() => setVoiceModalOpen(false)}
+        onConfirmSave={handleSaveVoiceWine}
+        onRequestConsume={({ wine, quantity, preferredZoneName, transcript }) => {
+          setVoiceModalOpen(false);
+          setPendingConsume({
+            wine,
+            initialCount: quantity,
+            preferredZoneName,
+            voiceCommandTranscript: transcript,
+          });
+        }}
+      />
+
       {/* Add / Edit Cellar Zone Modal */}
       <ZoneModal
         open={zoneModalOpen}
@@ -1033,6 +1159,21 @@ export default function App() {
           }
           setPickerWine(null);
         }}
+      />
+
+      {/* Consume Confirmation Modal pointing directly to cellar slot(s) */}
+      <ConsumeConfirmModal
+        open={Boolean(pendingConsume)}
+        wine={livePendingWine}
+        preferredSlot={pendingConsume?.preferredSlot}
+        preferredZoneName={pendingConsume?.preferredZoneName}
+        initialCount={pendingConsume?.initialCount}
+        voiceCommandTranscript={pendingConsume?.voiceCommandTranscript}
+        zones={cellar.zones}
+        slots={cellar.slots}
+        winesById={winesById}
+        onClose={() => setPendingConsume(null)}
+        onConfirm={handleConfirmConsume}
       />
 
       {/* Toast Notifications */}

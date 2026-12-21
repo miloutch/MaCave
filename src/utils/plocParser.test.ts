@@ -17,7 +17,17 @@ import {
   repairCellarEncoding,
 } from './plocParser';
 import { computeCellarStats, buildCompactStockForSommelier } from './stats';
-import { consumeOneBottle, moveBottleSlot, placeUnplacedBottle } from './cellarActions';
+import {
+  consumeBottles,
+  consumeOneBottle,
+  findBestZoneForGroupedSlots,
+  findGroupedFreeSlots,
+  findGroupedSlotsToConsume,
+  moveBottleSlot,
+  placeUnplacedBottle,
+  upsertWine,
+} from './cellarActions';
+import { matchWinesForVoiceCommand, parseVoiceCommandText } from './voiceCommandParser';
 import { createEmptyCellar, createSeedCellar } from '../data/seedCellar';
 import { getWinePhotoUrl } from './winePhoto';
 import { countIncompleteWines, mergeBatchEnrichment } from './enrichment';
@@ -627,3 +637,405 @@ test('importPlocFiles merge mode preserves existing photo and AI fields while fi
   assert.equal(ad.estimation, 42);
   assert.equal(ad.commentaires, 'Ma note perso');
 });
+
+test('parseVoiceCommandText extracts add/remove intent, quantity, wine query, vintage, format, and casier hint from French speech', () => {
+  const zones = ['Casier droite', 'Casier gauche'];
+  const p1 = parseVoiceCommandText('ajoutes 6 bouteilles de chateau chasse spleen 2025', zones);
+  assert.equal(p1.action, 'add');
+  assert.equal(p1.quantity, 6);
+  assert.equal(p1.vintage, 2025);
+  assert.equal(p1.bottleFormat, '75 cl');
+  assert.equal(p1.zoneHint, '');
+  assert.equal(p1.wineQuery, 'chateau chasse spleen');
+
+  const p2 = parseVoiceCommandText('mets trois magnums de meursault 2020 dans le casier droite', zones);
+  assert.equal(p2.action, 'add');
+  assert.equal(p2.quantity, 3);
+  assert.equal(p2.vintage, 2020);
+  assert.equal(p2.bottleFormat, '150 cl');
+  assert.equal(p2.zoneHint, 'Casier droite');
+  assert.equal(p2.wineQuery, 'meursault');
+
+  const p3 = parseVoiceCommandText('ajoute une bouteille de côte-rôtie', zones);
+  assert.equal(p3.action, 'add');
+  assert.equal(p3.quantity, 1);
+  assert.equal(p3.vintage, null);
+  assert.equal(p3.wineQuery, 'côte-rôtie');
+
+  const r1 = parseVoiceCommandText('supprime mes 6 chasse spleen 2025', zones);
+  assert.equal(r1.action, 'remove');
+  assert.equal(r1.quantity, 6);
+  assert.equal(r1.removeAll, false);
+  assert.equal(r1.vintage, 2025);
+  assert.equal(r1.wineQuery, 'chasse spleen');
+
+  const r2 = parseVoiceCommandText("j'ai bu deux bouteilles de margaux 2018 dans le casier droite", zones);
+  assert.equal(r2.action, 'remove');
+  assert.equal(r2.quantity, 2);
+  assert.equal(r2.vintage, 2018);
+  assert.equal(r2.zoneHint, 'Casier droite');
+  assert.equal(r2.wineQuery, 'margaux');
+
+  const r3 = parseVoiceCommandText('retire tous mes chasse spleen 2025', zones);
+  assert.equal(r3.action, 'remove');
+  assert.equal(r3.removeAll, true);
+  assert.equal(r3.vintage, 2025);
+  assert.equal(r3.wineQuery, 'chasse spleen');
+
+  const r4 = parseVoiceCommandText('enlève mon chasse spleen 2025', zones);
+  assert.equal(r4.action, 'remove');
+  assert.equal(r4.quantity, 1);
+  assert.equal(r4.vintage, 2025);
+  assert.equal(r4.wineQuery, 'chasse spleen');
+});
+
+test('upsertWine places multiple bottles across selected free slots and computes unplaced accurately', () => {
+  const cellar = createEmptyCellar();
+  cellar.zones.push({ id: 'z1', nom: 'Casier droite', lignes: 3, colonnes: 4 });
+  cellar.slots.push({
+    zoneName: 'Casier droite',
+    ligne: 1,
+    colonne: 1,
+    idVin: 'OCC',
+    nomDuVin: 'Vin Existant',
+    millesime: 2018,
+  });
+
+  const wine = {
+    idVin: 'VOICE-CHASSE-2025',
+    idContact: '',
+    nom: 'Château Chasse-Spleen',
+    millesime: 2025,
+    couleur: 'Rouge' as const,
+    stock: 6,
+    stockEnCave: 0,
+    producteur: 'Château Chasse-Spleen',
+    pays: 'France',
+    region: 'Bordeaux',
+    appellation: 'Moulis-en-Médoc',
+    cepages: 'Cabernet Sauvignon, Merlot',
+    formatBouteille: '75 cl',
+    classement: '',
+    cuvee: '',
+    degreAlcool: 13.5,
+    reference: '',
+    tags: '',
+    apogee: '2029 - 2039',
+    tempService: '16-17°C',
+    estimation: 38,
+    note: null,
+    commentaires: 'Structuré et élégant.',
+    idDocument: '',
+    idDocumentCouverture: '',
+  };
+
+  // Pass 7 coords: 1 occupied (ignored), 1 duplicate (ignored), 5 free -> 5 placed, 1 unplaced
+  const next = upsertWine(cellar, wine, [
+    { zoneName: 'Casier droite', ligne: 1, colonne: 1 }, // occupied -> skipped
+    { zoneName: 'Casier droite', ligne: 1, colonne: 2 },
+    { zoneName: 'Casier droite', ligne: 1, colonne: 2 }, // duplicate -> skipped
+    { zoneName: 'Casier droite', ligne: 1, colonne: 3 },
+    { zoneName: 'Casier droite', ligne: 1, colonne: 4 },
+    { zoneName: 'Casier droite', ligne: 2, colonne: 1 },
+    { zoneName: 'Casier droite', ligne: 2, colonne: 2 },
+  ]);
+
+  const saved = next.wines.find((w) => w.idVin === 'VOICE-CHASSE-2025')!;
+  assert.equal(saved.stock, 6);
+  assert.equal(saved.stockEnCave, 5);
+  assert.equal(next.slots.filter((s) => s.idVin === 'VOICE-CHASSE-2025').length, 5);
+  assert.equal(next.unplaced.filter((u) => u.idVin === 'VOICE-CHASSE-2025').length, 1);
+
+  // Now place 6 free slots cleanly for another wine
+  const wine2 = { ...wine, idVin: 'VOICE-6-FULL' };
+  const next2 = upsertWine(next, wine2, [
+    { zoneName: 'Casier droite', ligne: 2, colonne: 3 },
+    { zoneName: 'Casier droite', ligne: 2, colonne: 4 },
+    { zoneName: 'Casier droite', ligne: 3, colonne: 1 },
+    { zoneName: 'Casier droite', ligne: 3, colonne: 2 },
+    { zoneName: 'Casier droite', ligne: 3, colonne: 3 },
+    { zoneName: 'Casier droite', ligne: 3, colonne: 4 },
+  ]);
+  const saved2 = next2.wines.find((w) => w.idVin === 'VOICE-6-FULL')!;
+  assert.equal(saved2.stock, 6);
+  assert.equal(saved2.stockEnCave, 6);
+  assert.equal(next2.unplaced.filter((u) => u.idVin === 'VOICE-6-FULL').length, 0);
+});
+
+test('findGroupedFreeSlots finds contiguous row, 2D block, column, and connected clusters', () => {
+  // 1) Horizontal contiguous row on L2 when L1 only has 2 free spots
+  const zoneA = { id: 'zA', nom: 'Casier A', lignes: 3, colonnes: 6 };
+  const occA = new Set<string>([
+    'Casier A::1::1',
+    'Casier A::1::2',
+    'Casier A::1::5',
+    'Casier A::1::6',
+  ]);
+  const resRow = findGroupedFreeSlots(zoneA, occA, 6);
+  assert.equal(resRow.isGrouped, true);
+  assert.equal(resRow.kind, 'row');
+  assert.equal(resRow.slots.length, 6);
+  assert.ok(resRow.slots.every((s) => s.ligne === 2));
+
+  // 2) 2x3 block when rows are only 4 wide and L1 is full except col 1..4? Wait: 4 wide cannot fit 6 in one row!
+  const zoneB = { id: 'zB', nom: 'Casier B', lignes: 4, colonnes: 4 };
+  const occB = new Set<string>([
+    'Casier B::1::1',
+    'Casier B::1::2',
+    'Casier B::1::3',
+    'Casier B::1::4',
+    'Casier B::2::1',
+    'Casier B::3::1',
+  ]);
+  const resBlock = findGroupedFreeSlots(zoneB, occB, 6);
+  assert.equal(resBlock.isGrouped, true);
+  assert.equal(resBlock.kind, 'block');
+  assert.equal(resBlock.slots.length, 6);
+  // Rows 2..3, Cols 2..4 form a clean 2x3 block
+  assert.deepEqual(
+    resBlock.slots.map((s) => `L${s.ligne}C${s.colonne}`),
+    ['L2C2', 'L2C3', 'L2C4', 'L3C2', 'L3C3', 'L3C4']
+  );
+
+  // 3) Connected irregular cluster (L-shape of 6 adjacent cells when no 1x6, 6x1, or 2x3 fits)
+  const zoneC = { id: 'zC', nom: 'Casier C', lignes: 4, colonnes: 4 };
+  const occC = new Set<string>();
+  const keepFree = new Set(['2:1', '2:2', '2:3', '2:4', '3:3', '3:4']);
+  for (let l = 1; l <= 4; l++) {
+    for (let c = 1; c <= 4; c++) {
+      if (!keepFree.has(`${l}:${c}`)) {
+        occC.add(`Casier C::${l}::${c}`);
+      }
+    }
+  }
+  const resConn = findGroupedFreeSlots(zoneC, occC, 6);
+  assert.equal(resConn.isGrouped, true);
+  assert.equal(resConn.slots.length, 6);
+
+  // 4) Best zone prefers a casier with 6 grouped slots over a casier with 6 fragmented slots
+  const fragZone = { id: 'zFrag', nom: 'Fragmenté', lignes: 3, colonnes: 4 };
+  const occFrag = new Set<string>([
+    'Fragmenté::1::2',
+    'Fragmenté::1::3',
+    'Fragmenté::2::1',
+    'Fragmenté::2::2',
+    'Fragmenté::2::4',
+    'Fragmenté::3::2',
+  ]); // 6 free cells scattered across checkerboard-like pockets
+  const best = findBestZoneForGroupedSlots([fragZone, zoneB], new Set([...occFrag, ...occB]), 6, 'Fragmenté');
+  assert.equal(best.zone?.nom, 'Casier B');
+  assert.equal(best.result.isGrouped, true);
+  assert.equal(best.result.slots.length, 6);
+});
+
+test('findGroupedSlotsToConsume and consumeBottles point grouped slots, remove exact positions, and record tasting notes', () => {
+  const cellar = createEmptyCellar();
+  cellar.zones.push(
+    { id: 'z1', nom: 'Casier droite', lignes: 3, colonnes: 4 },
+    { id: 'z2', nom: 'Casier gauche', lignes: 2, colonnes: 2 }
+  );
+  cellar.wines.push({
+    idVin: 'W-CONS',
+    idContact: '',
+    nom: 'Château Chasse-Spleen',
+    millesime: 2018,
+    couleur: 'Rouge',
+    stock: 5, // 4 placed + 1 unplaced
+    stockEnCave: 4,
+    producteur: 'Château Chasse-Spleen',
+    pays: 'France',
+    region: 'Bordeaux',
+    appellation: 'Moulis-en-Médoc',
+    cepages: 'Cabernet Sauvignon, Merlot',
+    formatBouteille: '75 cl',
+    classement: '',
+    cuvee: '',
+    degreAlcool: 13.5,
+    reference: '',
+    tags: '',
+    apogee: '2024 - 2034',
+    tempService: '16°C',
+    estimation: 40,
+    note: null,
+    commentaires: '',
+    idDocument: '',
+    idDocumentCouverture: '',
+  });
+  cellar.slots.push(
+    { zoneName: 'Casier droite', ligne: 1, colonne: 1, idVin: 'W-CONS', nomDuVin: 'Château Chasse-Spleen', millesime: 2018 },
+    { zoneName: 'Casier droite', ligne: 1, colonne: 2, idVin: 'W-CONS', nomDuVin: 'Château Chasse-Spleen', millesime: 2018 },
+    { zoneName: 'Casier droite', ligne: 1, colonne: 3, idVin: 'W-CONS', nomDuVin: 'Château Chasse-Spleen', millesime: 2018 },
+    { zoneName: 'Casier gauche', ligne: 2, colonne: 2, idVin: 'W-CONS', nomDuVin: 'Château Chasse-Spleen', millesime: 2018 }
+  );
+  cellar.unplaced.push({
+    id: 'u1',
+    idVin: 'W-CONS',
+    nomDuVin: 'Château Chasse-Spleen',
+    millesime: 2018,
+  });
+
+  const matching = cellar.slots.filter((s) => s.idVin === 'W-CONS');
+
+  // Without preferredSlot, picks edge bottle of largest casier (Casier droite L1 C3) and clusters nearby
+  const pickedDefault = findGroupedSlotsToConsume(matching, 2);
+  assert.deepEqual(pickedDefault, [
+    { zoneName: 'Casier droite', ligne: 1, colonne: 3 },
+    { zoneName: 'Casier droite', ligne: 1, colonne: 2 },
+  ]);
+
+  // With preferredSlot (L1 C1), starts from L1 C1 and clusters adjacent bottle L1 C2
+  const pickedFromC1 = findGroupedSlotsToConsume(matching, 2, {
+    zoneName: 'Casier droite',
+    ligne: 1,
+    colonne: 1,
+  });
+  assert.deepEqual(pickedFromC1, [
+    { zoneName: 'Casier droite', ligne: 1, colonne: 1 },
+    { zoneName: 'Casier droite', ligne: 1, colonne: 2 },
+  ]);
+
+  // Consume 3 bottles: 2 explicit placed slots + 1 unplaced fallback
+  const res = consumeBottles(cellar, 'W-CONS', pickedDefault, 3, 'Dîner entre amis');
+  assert.equal(res.removedSlots.length, 2);
+  assert.equal(res.unplacedConsumedCount, 1);
+  const updatedWine = res.data.wines.find((w) => w.idVin === 'W-CONS')!;
+  assert.equal(updatedWine.stock, 2);
+  assert.equal(updatedWine.stockEnCave, 2);
+  assert.equal(res.data.unplaced.length, 0);
+  assert.equal(res.data.slots.length, 2);
+  assert.ok(res.data.slots.some((s) => s.zoneName === 'Casier droite' && s.ligne === 1 && s.colonne === 1));
+  assert.ok(res.data.slots.some((s) => s.zoneName === 'Casier gauche' && s.ligne === 2 && s.colonne === 2));
+  assert.equal(res.data.consumed.length, 3);
+  assert.equal(res.data.consumed[0].emplacement, 'Casier droite · L1 C3');
+  assert.equal(res.data.consumed[0].noteDegustation, 'Dîner entre amis');
+  assert.equal(res.data.consumed[2].emplacement, 'Hors plan / À placer');
+});
+
+test('matchWinesForVoiceCommand disambiguates vintages, handles STT typos, and flags out-of-stock references', () => {
+  const cellar = createEmptyCellar();
+  cellar.wines.push(
+    {
+      idVin: 'CS-2025',
+      idContact: '',
+      nom: 'Château Chasse-Spleen',
+      millesime: 2025,
+      couleur: 'Rouge',
+      stock: 6,
+      stockEnCave: 6,
+      producteur: 'Château Chasse-Spleen',
+      pays: 'France',
+      region: 'Bordeaux',
+      appellation: 'Moulis-en-Médoc',
+      cepages: 'Cabernet Sauvignon, Merlot',
+      formatBouteille: '75 cl',
+      classement: '',
+      cuvee: '',
+      degreAlcool: null,
+      reference: '',
+      tags: '',
+      apogee: '',
+      tempService: '',
+      estimation: null,
+      note: null,
+      commentaires: '',
+      idDocument: '',
+      idDocumentCouverture: '',
+    },
+    {
+      idVin: 'CS-2018',
+      idContact: '',
+      nom: 'Château Chasse-Spleen',
+      millesime: 2018,
+      couleur: 'Rouge',
+      stock: 4,
+      stockEnCave: 4,
+      producteur: 'Château Chasse-Spleen',
+      pays: 'France',
+      region: 'Bordeaux',
+      appellation: 'Moulis-en-Médoc',
+      cepages: 'Cabernet Sauvignon, Merlot',
+      formatBouteille: '75 cl',
+      classement: '',
+      cuvee: '',
+      degreAlcool: null,
+      reference: '',
+      tags: '',
+      apogee: '',
+      tempService: '',
+      estimation: null,
+      note: null,
+      commentaires: '',
+      idDocument: '',
+      idDocumentCouverture: '',
+    },
+    {
+      idVin: 'ZERO-STOCK',
+      idContact: '',
+      nom: 'Domaine de la Romanée-Conti',
+      millesime: 2015,
+      couleur: 'Rouge',
+      stock: 0,
+      stockEnCave: 0,
+      producteur: 'Domaine de la Romanée-Conti',
+      pays: 'France',
+      region: 'Bourgogne',
+      appellation: 'Vosne-Romanée',
+      cepages: 'Pinot Noir',
+      formatBouteille: '75 cl',
+      classement: '',
+      cuvee: '',
+      degreAlcool: null,
+      reference: '',
+      tags: '',
+      apogee: '',
+      tempService: '',
+      estimation: null,
+      note: null,
+      commentaires: '',
+      idDocument: '',
+      idDocumentCouverture: '',
+    }
+  );
+  cellar.slots.push({
+    zoneName: 'Casier droite',
+    ligne: 1,
+    colonne: 1,
+    idVin: 'CS-2025',
+    nomDuVin: 'Château Chasse-Spleen',
+    millesime: 2025,
+  });
+
+  // Exact vintage pick is confident even with another vintage in stock
+  const withYear = matchWinesForVoiceCommand(cellar.wines, cellar.slots, {
+    wineQuery: 'chasse spleen',
+    vintage: 2025,
+  });
+  assert.equal(withYear.confidentSingle, true);
+  assert.equal(withYear.best?.wine.idVin, 'CS-2025');
+
+  // Without vintage, both vintages remain ambiguous so user can pick
+  const noYear = matchWinesForVoiceCommand(cellar.wines, cellar.slots, {
+    wineQuery: 'chasse spleen',
+    vintage: null,
+  });
+  assert.equal(noYear.confidentSingle, false);
+  assert.equal(noYear.candidates.length, 2);
+
+  // Minor speech-to-text typo still resolves cleanly
+  const typo = matchWinesForVoiceCommand(cellar.wines, cellar.slots, {
+    wineQuery: 'chas splin',
+    vintage: 2025,
+  });
+  assert.equal(typo.confidentSingle, true);
+  assert.equal(typo.best?.wine.idVin, 'CS-2025');
+
+  // Zero-stock wine surfaces outOfStockMatch
+  const empty = matchWinesForVoiceCommand(cellar.wines, cellar.slots, {
+    wineQuery: 'romanee conti',
+    vintage: 2015,
+  });
+  assert.equal(empty.candidates.length, 0);
+  assert.equal(empty.outOfStockMatch?.idVin, 'ZERO-STOCK');
+});
+
+
