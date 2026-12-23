@@ -25,7 +25,7 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
-const rawGeminiApiKey = process.env.GEMINI_API_KEY?.trim() ?? '';
+const rawGeminiApiKey = (process.env.GEMINI_API_KEY || process.env.API_GEMINI_KEY)?.trim() ?? '';
 const hasGeminiKey = Boolean(rawGeminiApiKey && rawGeminiApiKey !== 'MY_GEMINI_API_KEY');
 
 const sharedAi = hasGeminiKey
@@ -940,7 +940,19 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+} else {
+  const distDir = path.resolve(__dirname, 'dist');
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+}
+
+export default app;
