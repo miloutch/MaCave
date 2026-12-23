@@ -134,72 +134,72 @@ const SECTION_META: Record<
     singular: 'Couleur',
     description: 'Rouge, Blanc, Rosé, Effervescent, Liquoreux',
     icon: WineIcon,
-    accentBg: 'bg-[#36161d]',
-    accentText: 'text-[#e39aa8]',
+    accentBg: 'bg-rose-100/85 dark:bg-[#36161d]',
+    accentText: 'text-[#8b2635] dark:text-[#e39aa8]',
   },
   region: {
     title: 'Régions',
     singular: 'Région',
     description: 'Bordeaux, Bourgogne, Rhône, Champagne…',
     icon: MapIcon,
-    accentBg: 'bg-[#2a2117]',
-    accentText: 'text-[#d9bd86]',
+    accentBg: 'bg-amber-100/80 dark:bg-[#2a2117]',
+    accentText: 'text-[#8c6621] dark:text-[#dfb976]',
   },
   appellation: {
     title: 'Appellations',
     singular: 'Appellation',
     description: 'AOC, AOP, Premiers et Grands Crus',
     icon: Award,
-    accentBg: 'bg-[#2b2016]',
-    accentText: 'text-[#e3c994]',
+    accentBg: 'bg-amber-100/85 dark:bg-[#2b2016]',
+    accentText: 'text-[#855c18] dark:text-[#e3c994]',
   },
   grape: {
     title: 'Cépages',
     singular: 'Cépage',
     description: 'Pinot Noir, Cabernet, Chardonnay, Syrah…',
     icon: Grape,
-    accentBg: 'bg-[#271b24]',
-    accentText: 'text-[#d8a7c0]',
+    accentBg: 'bg-purple-100/80 dark:bg-[#271b24]',
+    accentText: 'text-purple-800 dark:text-[#d8a7c0]',
   },
   vintage: {
     title: 'Millésimes',
     singular: 'Millésime',
     description: 'Classer et explorer par année',
     icon: Calendar,
-    accentBg: 'bg-[#1c1f24]',
-    accentText: 'text-[#c2c9d4]',
+    accentBg: 'bg-slate-200/75 dark:bg-[#1c1f24]',
+    accentText: 'text-slate-700 dark:text-[#c2c9d4]',
   },
   maturity: {
     title: 'Apogée & garde',
     singular: 'Statut de garde',
     description: 'À boire, à point, à garder',
     icon: Clock,
-    accentBg: 'bg-[#2b2214]',
-    accentText: 'text-[#f0b467]',
+    accentBg: 'bg-orange-100/80 dark:bg-[#2b2214]',
+    accentText: 'text-[#9a5b13] dark:text-[#f0b467]',
   },
   zone: {
     title: 'Casiers',
     singular: 'Casier',
     description: 'Vos zones de rangement et bouteilles à placer',
     icon: LayoutGrid,
-    accentBg: 'bg-[#241c14]',
-    accentText: 'text-[#c9a86c]',
+    accentBg: 'bg-stone-200/80 dark:bg-[#241c14]',
+    accentText: 'text-[#755419] dark:text-[#dfb976]',
   },
   producer: {
     title: 'Domaines & producteurs',
     singular: 'Producteur',
     description: 'Châteaux, domaines et maisons',
     icon: User,
-    accentBg: 'bg-[#1f1b18]',
-    accentText: 'text-[#d4cabd]',
+    accentBg: 'bg-stone-200/70 dark:bg-[#1f1b18]',
+    accentText: 'text-[#4a423a] dark:text-[#d4cabd]',
   },
   country: {
     title: 'Pays',
     singular: 'Pays',
     description: 'Origine géographique de vos flacons',
     icon: Globe,
-    accentBg: 'bg-[#1b221e]',
-    accentText: 'text-[#a8c4b2]',
+    accentBg: 'bg-emerald-100/75 dark:bg-[#1b221e]',
+    accentText: 'text-[#2d6a4f] dark:text-[#a8c4b2]',
   },
 };
 
@@ -269,7 +269,7 @@ function PlocWineCard({
 
   return (
     <article
-      className="group relative flex flex-col rounded-[20px] bg-[#15120f] border border-white/[0.08] hover:border-[#c9a86c]/50 overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.4)] hover:shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition-all duration-200 hover:-translate-y-0.5"
+      className="group relative flex flex-col rounded-[20px] bg-cellar-surface border border-cellar-border hover:border-[#b5893a]/55 dark:hover:border-[#dfb976]/50 overflow-hidden shadow-sm dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)] hover:shadow-md dark:hover:shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition-all duration-200 hover:-translate-y-0.5"
     >
       {/* Signature PLOC color-coded top border strip */}
       <div
@@ -287,26 +287,26 @@ function PlocWineCard({
         <div className="p-3.5 sm:p-4 pb-2.5 flex items-start gap-2.5">
           <div
             title={`${wine.stock} ${wine.stock > 1 ? 'bouteilles' : 'bouteille'} en stock`}
-            className="w-10 h-10 rounded-full bg-[#090807] border border-white/[0.14] shadow-md shrink-0 flex items-center justify-center gap-0.5 tabular-nums mt-0.5"
+            className="w-10 h-10 rounded-full bg-cellar-elevated border border-cellar-border shadow-sm shrink-0 flex items-center justify-center gap-0.5 tabular-nums mt-0.5"
           >
-            <BottleGlyph className="w-2.5 h-4 text-[#d9bd86] -rotate-12 shrink-0" />
-            <span className="text-[13px] font-semibold text-[#f4efe8] leading-none">
+            <BottleGlyph className="w-2.5 h-4 text-cellar-gold -rotate-12 shrink-0" />
+            <span className="text-[13px] font-semibold text-cellar-text leading-none">
               {wine.stock}
             </span>
           </div>
 
           <div className="min-w-0 flex-1 space-y-1">
-            <h2 className="font-serif text-[16px] sm:text-[17px] font-medium leading-[1.2] text-[#f4efe8] group-hover:text-[#e3c994] transition-colors line-clamp-3 break-words">
+            <h2 className="font-serif text-[16px] sm:text-[17px] font-medium leading-[1.2] text-cellar-text group-hover:text-cellar-gold transition-colors line-clamp-3 break-words">
               {wine.nom}
             </h2>
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-mono text-[14px] font-semibold tracking-tight text-[#e3c994] tabular-nums">
+              <span className="font-mono text-[14px] font-semibold tracking-tight text-cellar-gold tabular-nums">
                 {wine.millesime ?? 'NM'}
               </span>
               {formatBadge && (
                 <span
                   title={formatBadge.label}
-                  className="px-1.5 py-0.5 rounded bg-[#241c13] border border-[#c9a86c]/40 font-mono text-[10px] font-semibold text-[#e3c994] leading-none"
+                  className="px-1.5 py-0.5 rounded bg-cellar-elevated border border-cellar-gold/35 font-mono text-[10px] font-semibold text-cellar-gold leading-none"
                 >
                   {formatBadge.short}
                 </span>
@@ -315,7 +315,7 @@ function PlocWineCard({
                 <span
                   aria-label="Passé son apogée"
                   title="Passé son apogée"
-                  className="px-1.5 py-0.5 rounded bg-[#36161d] border border-[#c04459]/60 text-[10px] font-semibold text-[#f094a3] leading-none"
+                  className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-[#36161d] border border-rose-300 dark:border-[#c04459]/60 text-[10px] font-semibold text-[#a32037] dark:text-[#f094a3] leading-none"
                 >
                   ! Passé
                 </span>
@@ -324,22 +324,22 @@ function PlocWineCard({
                 <span
                   aria-label="À boire"
                   title="À boire"
-                  className="w-2 h-2 rounded-full bg-[#f0b467]"
+                  className="w-2 h-2 rounded-full bg-[#e8a24f]"
                 />
               )}
               {mat === 'peak' && (
                 <span
                   aria-label="À point"
                   title="À point / Apogée"
-                  className="w-2 h-2 rounded-full bg-[#d9bd86]/80"
+                  className="w-2 h-2 rounded-full bg-[#b5893a]/85 dark:bg-[#dfb976]/85"
                 />
               )}
             </div>
             {(secondaryLine || tertiaryLine) && (
-              <div className="text-[12px] leading-[1.3] text-[#9e9286] space-y-0.5 pt-0.5">
+              <div className="text-[12px] leading-[1.3] text-cellar-secondary space-y-0.5 pt-0.5">
                 {secondaryLine && <p className="truncate">{secondaryLine}</p>}
                 {tertiaryLine && tertiaryLine !== secondaryLine && (
-                  <p className="truncate text-[#9a8d80]">{tertiaryLine}</p>
+                  <p className="truncate text-cellar-muted">{tertiaryLine}</p>
                 )}
               </div>
             )}
@@ -351,12 +351,12 @@ function PlocWineCard({
           <div
             className={`relative h-48 sm:h-56 w-full rounded-xl overflow-hidden flex items-center justify-center ring-1 ${
               isReal
-                ? 'bg-[#ffffff] ring-black/[0.06] shadow-inner'
-                : 'bg-[#0e0c0b] ring-white/[0.06]'
+                ? 'bg-[#ffffff] ring-black/[0.08] shadow-inner'
+                : 'bg-[#111318] ring-black/15 dark:ring-white/[0.06]'
             }`}
           >
             {imgFailed ? (
-              <WineIcon className="w-10 h-10 text-[#9a8d80]" aria-hidden="true" />
+              <WineIcon className="w-10 h-10 text-cellar-muted" aria-hidden="true" />
             ) : (
               <img
                 src={src}
@@ -376,8 +376,8 @@ function PlocWineCard({
       </button>
 
       {/* Quiet utility footer: casier location + quick Plan / -1 actions */}
-      <div className="px-3.5 sm:px-4 py-2.5 border-t border-white/[0.05] bg-[#110f0d] flex items-center justify-between gap-2">
-        <span className="text-[11px] text-[#8e8276] truncate tabular-nums">
+      <div className="px-3.5 sm:px-4 py-2.5 border-t border-cellar-border-soft bg-cellar-elevated/60 flex items-center justify-between gap-2">
+        <span className="text-[11px] text-cellar-muted truncate tabular-nums">
           {slotLabel}
           {wine.estimation !== null ? ` · ${formatEuro(wine.estimation)}` : ''}
         </span>
@@ -388,7 +388,7 @@ function PlocWineCard({
               onClick={onLocate}
               aria-label={`Voir ${wine.nom} sur le plan`}
               title="Voir sur le plan"
-              className="w-9 h-9 rounded-full border border-white/[0.1] bg-white/[0.03] hover:border-[#c9a86c]/60 text-[#e0c38e] inline-flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-cellar-border bg-cellar-surface hover:border-[#b5893a]/60 dark:hover:border-[#dfb976]/60 text-cellar-gold inline-flex items-center justify-center transition-colors cursor-pointer"
             >
               <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -399,7 +399,7 @@ function PlocWineCard({
             onClick={onConsume}
             aria-label={`Sortir 1 bouteille de ${wine.nom}`}
             title="Sortir 1 bouteille (-1)"
-            className="w-9 h-9 rounded-full border border-[#7c2434]/55 bg-[#241317] hover:bg-[#381d23] disabled:opacity-35 text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full border border-rose-200 dark:border-[#7c2434]/55 bg-rose-50 dark:bg-[#241317] hover:bg-rose-100 dark:hover:bg-[#381d23] disabled:opacity-35 text-[#8b2635] dark:text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
           >
             <Minus className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -866,46 +866,46 @@ export function SearchView({
   return (
     <div className="space-y-6">
       {/* Persistent Top Header + Instant Search Bar (PLOC style) */}
-      <div className="space-y-4 pb-5 border-b border-white/[0.06]">
+      <div className="space-y-4 pb-5 border-b border-cellar-border">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="space-y-1.5 min-w-0">
             {/* Breadcrumb navigation when drilled into a section or list */}
             {activeView !== 'hub' && (
-              <nav aria-label="Fil d’Ariane" className="flex items-center gap-1.5 text-xs text-[#9e9286]">
+              <nav aria-label="Fil d’Ariane" className="flex items-center gap-1.5 text-xs text-cellar-muted">
                 <button
                   type="button"
                   onClick={openHub}
-                  className="inline-flex items-center gap-1 text-[#c9a86c] hover:text-[#e3c994] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 text-cellar-gold hover:text-cellar-gold-soft transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Mes vins</span>
                 </button>
                 {!hasGlobalQuery && activeSectionMeta && (
                   <>
-                    <span aria-hidden="true" className="text-[#595047]">/</span>
+                    <span aria-hidden="true" className="text-cellar-muted">/</span>
                     {activeView === 'list' ? (
                       <button
                         type="button"
                         onClick={() => openSection(selectedSection!)}
-                        className="hover:text-[#f4efe8] transition-colors cursor-pointer"
+                        className="hover:text-cellar-text transition-colors cursor-pointer"
                       >
                         {activeSectionMeta.title}
                       </button>
                     ) : (
-                      <span className="text-[#f4efe8]">{activeSectionMeta.title}</span>
+                      <span className="text-cellar-text">{activeSectionMeta.title}</span>
                     )}
                   </>
                 )}
                 {!hasGlobalQuery && activeView === 'list' && activeValueLabel && (
                   <>
-                    <span aria-hidden="true" className="text-[#595047]">/</span>
-                    <span className="text-[#f4efe8] truncate">{activeValueLabel}</span>
+                    <span aria-hidden="true" className="text-cellar-muted">/</span>
+                    <span className="text-cellar-text truncate">{activeValueLabel}</span>
                   </>
                 )}
               </nav>
             )}
 
-            <h1 className="font-serif text-3xl md:text-[42px] font-medium text-[#f4efe8] tracking-tight leading-none truncate">
+            <h1 className="font-serif text-3xl md:text-[42px] font-medium text-cellar-text tracking-tight leading-none truncate">
               {hasGlobalQuery
                 ? `Recherche « ${query.trim()} »`
                 : activeView === 'hub'
@@ -917,7 +917,7 @@ export function SearchView({
                       : activeValueLabel}
             </h1>
 
-            <p className="text-sm text-[#8e8276] tabular-nums">
+            <p className="text-sm text-cellar-muted tabular-nums">
               {activeView === 'list' ? (
                 <>
                   {filteredWines.length} {filteredWines.length > 1 ? 'références' : 'référence'} ·{' '}
@@ -934,12 +934,12 @@ export function SearchView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <label className="flex items-center gap-2 px-3 min-h-[36px] rounded-full border border-white/[0.07] bg-[#12100e] text-xs text-[#bdb2a5] cursor-pointer select-none">
+            <label className="flex items-center gap-2 px-3 min-h-[36px] rounded-full border border-cellar-border bg-cellar-surface text-xs text-cellar-secondary cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={inStockOnly}
                 onChange={(e) => setInStockOnly(e.target.checked)}
-                className="accent-[#c9a86c] w-3.5 h-3.5 rounded"
+                className="accent-[#8b2635] dark:accent-[#dfb976] w-3.5 h-3.5 rounded"
               />
               <span className="whitespace-nowrap">En stock</span>
             </label>
@@ -948,7 +948,7 @@ export function SearchView({
               <div
                 role="group"
                 aria-label="Présentation de la liste"
-                className="flex items-center gap-1 p-1 rounded-full bg-white/[0.03] border border-white/[0.06]"
+                className="flex items-center gap-1 p-1 rounded-full bg-cellar-elevated border border-cellar-border"
               >
                 <button
                   type="button"
@@ -956,8 +956,8 @@ export function SearchView({
                   aria-pressed={layout === 'cards'}
                   className={`min-h-[30px] px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                     layout === 'cards'
-                      ? 'bg-[#26201a] text-[#e3c994]'
-                      : 'text-[#8e8276] hover:text-[#e6dfd5]'
+                      ? 'bg-cellar-surface text-cellar-gold shadow-xs'
+                      : 'text-cellar-muted hover:text-cellar-text'
                   }`}
                 >
                   <LayoutPanelTop className="w-3.5 h-3.5" aria-hidden="true" />
@@ -969,8 +969,8 @@ export function SearchView({
                   aria-pressed={layout === 'list'}
                   className={`min-h-[30px] px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                     layout === 'list'
-                      ? 'bg-[#26201a] text-[#e3c994]'
-                      : 'text-[#8e8276] hover:text-[#e6dfd5]'
+                      ? 'bg-cellar-surface text-cellar-gold shadow-xs'
+                      : 'text-cellar-muted hover:text-cellar-text'
                   }`}
                 >
                   <LayoutList className="w-3.5 h-3.5" aria-hidden="true" />
@@ -982,8 +982,8 @@ export function SearchView({
                   aria-pressed={layout === 'table'}
                   className={`min-h-[30px] px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                     layout === 'table'
-                      ? 'bg-[#26201a] text-[#e3c994]'
-                      : 'text-[#8e8276] hover:text-[#e6dfd5]'
+                      ? 'bg-cellar-surface text-cellar-gold shadow-xs'
+                      : 'text-cellar-muted hover:text-cellar-text'
                   }`}
                 >
                   <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -997,7 +997,7 @@ export function SearchView({
         {/* PLOC instant search input */}
         <div className="relative">
           <Search
-            className="w-4 h-4 text-[#8e8276] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-cellar-muted absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -1006,14 +1006,14 @@ export function SearchView({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Rechercher un vin, un domaine, une appellation, un cépage, un millésime…"
             aria-label="Rechercher dans la cave"
-            className="w-full min-h-[46px] pl-11 pr-10 rounded-2xl bg-[#12100e] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none text-sm text-[#f4efe8] placeholder:text-[#8e8276] transition-colors"
+            className="w-full min-h-[46px] pl-11 pr-10 rounded-2xl bg-cellar-input border border-cellar-border focus:border-[#b5893a]/70 dark:focus:border-[#dfb976]/70 focus:outline-none text-sm text-cellar-text placeholder:text-cellar-muted transition-colors"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Effacer la recherche"
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#8e8276] hover:text-[#f4efe8] cursor-pointer"
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-cellar-muted hover:text-cellar-text cursor-pointer"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -1028,35 +1028,35 @@ export function SearchView({
           <button
             type="button"
             onClick={() => openSection('all')}
-            className="w-full rounded-2xl border border-[#c9a86c]/30 bg-gradient-to-r from-[#1d1712] via-[#16120f] to-[#12100e] hover:border-[#c9a86c]/60 px-5 py-4 flex items-center justify-between gap-4 transition-all cursor-pointer group text-left"
+            className="w-full rounded-2xl border border-[#b5893a]/35 dark:border-[#dfb976]/30 bg-gradient-to-r from-amber-50/75 via-cellar-surface to-cellar-surface dark:from-[#1d1712] dark:via-[#14171d] dark:to-[#14171d] hover:border-[#b5893a]/65 dark:hover:border-[#dfb976]/60 px-5 py-4 flex items-center justify-between gap-4 transition-all cursor-pointer group text-left shadow-xs"
           >
             <div className="flex items-center gap-4 min-w-0">
-              <div className="w-11 h-11 rounded-xl bg-[#2c2218] text-[#e3c994] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-amber-100/90 dark:bg-[#2c2218] text-cellar-gold flex items-center justify-center shrink-0">
                 <Layers className="w-5 h-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <div className="font-serif text-xl sm:text-2xl font-medium text-[#f4efe8] group-hover:text-[#e3c994] transition-colors">
+                <div className="font-serif text-xl sm:text-2xl font-medium text-cellar-text group-hover:text-cellar-gold transition-colors">
                   Tous les vins
                 </div>
-                <div className="text-xs text-[#9e9286] mt-0.5">
+                <div className="text-xs text-cellar-secondary mt-0.5">
                   Parcourir l’intégralité de votre cave en liste ou en tableau
                 </div>
               </div>
             </div>
             <div className="flex items-center gap-3 shrink-0">
               <div className="text-right tabular-nums">
-                <div className="font-mono text-sm font-medium text-[#f4efe8]">
+                <div className="font-mono text-sm font-medium text-cellar-text">
                   {totalScopeBottles} bt
                 </div>
-                <div className="text-[11px] text-[#8e8276]">
+                <div className="text-[11px] text-cellar-muted">
                   {scopedWines.length} réf.
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#8e8276] group-hover:text-[#e3c994] transition-colors" aria-hidden="true" />
+              <ChevronRight className="w-4 h-4 text-cellar-muted group-hover:text-cellar-gold transition-colors" aria-hidden="true" />
             </div>
           </button>
 
-          {/* Action-oriented maturity shortcuts (replacing duplicate color pills) */}
+          {/* Action-oriented maturity shortcuts */}
           <div className="flex flex-wrap items-center gap-2">
             {(['past', 'to_drink', 'peak'] as MaturityStatus[]).map((status) => {
               const row = sectionOptionsMap.maturity.find((r) => r.value === status);
@@ -1076,18 +1076,18 @@ export function SearchView({
                   onClick={() => openSectionValue('maturity', status)}
                   className={`min-h-[38px] px-3.5 rounded-full border text-xs inline-flex items-center gap-2 transition-colors cursor-pointer tabular-nums ${
                     isPast
-                      ? 'bg-[#2a1518] hover:bg-[#381d22] border-[#c04459]/55 text-[#f4b0bc]'
-                      : 'bg-[#12100e] hover:bg-[#1a1613] border-white/[0.08] hover:border-[#c9a86c]/45 text-[#f4efe8]'
+                      ? 'bg-rose-50 dark:bg-[#2a1518] hover:bg-rose-100 dark:hover:bg-[#381d22] border-rose-300 dark:border-[#c04459]/55 text-[#8b2635] dark:text-[#f4b0bc]'
+                      : 'bg-cellar-surface hover:bg-cellar-elevated border-cellar-border hover:border-[#b5893a]/50 dark:hover:border-[#dfb976]/45 text-cellar-text'
                   }`}
                 >
                   <span
                     aria-hidden="true"
                     className={`w-2.5 h-2.5 rounded-full ${
-                      isPast ? 'bg-[#c04459]' : isDrink ? 'bg-[#e8a24f]' : 'bg-[#c9a86c]'
+                      isPast ? 'bg-[#c04459]' : isDrink ? 'bg-[#e8a24f]' : 'bg-[#b5893a] dark:bg-[#dfb976]'
                     }`}
                   />
                   <span>{label}</span>
-                  <span className="text-[#9a8d80] font-mono">{count}</span>
+                  <span className="text-cellar-muted font-mono">{count}</span>
                 </button>
               );
             })}
@@ -1095,7 +1095,7 @@ export function SearchView({
 
           {/* PLOC Drill-down Category Sections Grid */}
           <div className="space-y-2.5">
-            <h2 className="text-xs uppercase tracking-[0.14em] text-[#8e8276] px-1">
+            <h2 className="text-xs uppercase tracking-[0.14em] text-cellar-muted px-1">
               Filtrer par catégorie
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -1113,7 +1113,7 @@ export function SearchView({
                     key={sectionId}
                     type="button"
                     onClick={() => openSection(sectionId)}
-                    className="rounded-2xl border border-white/[0.06] bg-[#12100e] hover:bg-[#171411] hover:border-white/[0.15] p-4 flex items-center justify-between gap-3.5 transition-all cursor-pointer group text-left"
+                    className="rounded-2xl border border-cellar-border bg-cellar-surface hover:bg-cellar-elevated/60 hover:border-[#b5893a]/45 dark:hover:border-white/[0.16] p-4 flex items-center justify-between gap-3.5 transition-all cursor-pointer group text-left shadow-xs"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div
@@ -1122,21 +1122,21 @@ export function SearchView({
                         <Icon className="w-5 h-5" aria-hidden="true" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-serif text-xl font-medium text-[#f4efe8] group-hover:text-[#e3c994] transition-colors leading-tight">
+                        <div className="font-serif text-xl font-medium text-cellar-text group-hover:text-cellar-gold transition-colors leading-tight">
                           {meta.title}
                         </div>
-                        <div className="text-xs text-[#9a8d80] mt-1 truncate">
+                        <div className="text-xs text-cellar-muted mt-1 truncate">
                           {preview || meta.description}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono text-xs text-[#c9a86c] bg-[#1e1812] border border-white/[0.06] px-2.5 py-1 rounded-full tabular-nums">
+                      <span className="font-mono text-xs text-cellar-gold bg-cellar-elevated border border-cellar-border-soft px-2.5 py-1 rounded-full tabular-nums">
                         {rows.length}
                       </span>
                       <ChevronRight
-                        className="w-4 h-4 text-[#9a8d80] group-hover:text-[#e3c994] transition-colors"
+                        className="w-4 h-4 text-cellar-muted group-hover:text-cellar-gold transition-colors"
                         aria-hidden="true"
                       />
                     </div>
@@ -1156,7 +1156,7 @@ export function SearchView({
             {(sectionOptionsMap[selectedSection]?.length ?? 0) > 6 && (
               <div className="relative">
                 <Search
-                  className="w-3.5 h-3.5 text-[#8e8276] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-3.5 h-3.5 text-cellar-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -1164,14 +1164,14 @@ export function SearchView({
                   value={sectionSearch}
                   onChange={(e) => setSectionSearch(e.target.value)}
                   placeholder={`Filtrer dans ${activeSectionMeta?.title.toLowerCase()}…`}
-                  className="w-full min-h-[40px] pl-9 pr-4 rounded-xl bg-[#12100e] border border-white/[0.07] focus:border-[#c9a86c]/60 focus:outline-none text-xs text-[#f4efe8] placeholder:text-[#8e8276]"
+                  className="w-full min-h-[40px] pl-9 pr-4 rounded-xl bg-cellar-input border border-cellar-border focus:border-[#b5893a]/65 dark:focus:border-[#dfb976]/65 focus:outline-none text-xs text-cellar-text placeholder:text-cellar-muted"
                 />
               </div>
             )}
 
-            <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] divide-y divide-white/[0.05] overflow-hidden">
+            <div className="rounded-2xl border border-cellar-border bg-cellar-surface divide-y divide-cellar-border-soft overflow-hidden shadow-xs">
               {currentSectionRows.length === 0 ? (
-                <div className="p-8 text-center text-sm text-[#8e8276]">
+                <div className="p-8 text-center text-sm text-cellar-muted">
                   Aucune entrée correspondante.
                 </div>
               ) : (
@@ -1189,7 +1189,7 @@ export function SearchView({
                       key={row.value}
                       type="button"
                       onClick={() => openSectionValue(selectedSection, row.value)}
-                      className="w-full px-5 py-3.5 hover:bg-white/[0.03] transition-colors flex items-center justify-between gap-4 text-left cursor-pointer group"
+                      className="w-full px-5 py-3.5 hover:bg-cellar-elevated/60 transition-colors flex items-center justify-between gap-4 text-left cursor-pointer group"
                     >
                       <div className="flex-1 min-w-0 space-y-1.5">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -1198,11 +1198,11 @@ export function SearchView({
                             className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: dotColor }}
                           />
-                          <span className="font-medium text-sm text-[#f4efe8] group-hover:text-[#e3c994] transition-colors truncate">
+                          <span className="font-medium text-sm text-cellar-text group-hover:text-cellar-gold transition-colors truncate">
                             {row.label}
                           </span>
                         </div>
-                        <div className="h-1.5 rounded-full bg-white/[0.04] overflow-hidden max-w-xs ml-5">
+                        <div className="h-1.5 rounded-full bg-cellar-elevated overflow-hidden max-w-xs ml-5">
                           <div
                             className="h-full rounded-full transition-all"
                             style={{ width: `${pct}%`, backgroundColor: dotColor }}
@@ -1212,16 +1212,16 @@ export function SearchView({
 
                       <div className="flex items-center gap-3 shrink-0 tabular-nums">
                         <div className="text-right">
-                          <div className="font-mono text-xs sm:text-sm text-[#f4efe8] font-medium">
+                          <div className="font-mono text-xs sm:text-sm text-cellar-text font-medium">
                             {row.bottles} bt
                           </div>
-                          <div className="text-[11px] text-[#8e8276]">
+                          <div className="text-[11px] text-cellar-muted">
                             {row.references} {row.references > 1 ? 'réf.' : 'réf.'}
                             {row.estimatedValue > 0 ? ` · ${formatEuro(row.estimatedValue)}` : ''}
                           </div>
                         </div>
                         <ChevronRight
-                          className="w-4 h-4 text-[#9a8d80] group-hover:text-[#e3c994] transition-colors"
+                          className="w-4 h-4 text-cellar-muted group-hover:text-cellar-gold transition-colors"
                           aria-hidden="true"
                         />
                       </div>
@@ -1233,8 +1233,8 @@ export function SearchView({
           </div>
 
           {/* Right side: Camembert breakdown of the selected section */}
-          <aside className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-5 space-y-4 lg:sticky lg:top-20">
-            <h2 className="font-serif text-xl font-medium text-[#f4efe8]">
+          <aside className="rounded-2xl border border-cellar-border bg-cellar-surface p-5 space-y-4 lg:sticky lg:top-20 shadow-xs">
+            <h2 className="font-serif text-xl font-medium text-cellar-text">
               Aperçu en camembert
             </h2>
             <PieChart
@@ -1264,7 +1264,7 @@ export function SearchView({
                     className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-xs text-left transition-colors ${
                       slice.id === '__others__'
                         ? 'opacity-75 cursor-default'
-                        : 'hover:bg-white/[0.04] cursor-pointer'
+                        : 'hover:bg-cellar-elevated cursor-pointer'
                     }`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
@@ -1273,9 +1273,9 @@ export function SearchView({
                         className="w-2.5 h-2.5 rounded-sm shrink-0"
                         style={{ backgroundColor: slice.color }}
                       />
-                      <span className="text-[#f4efe8] truncate">{slice.label}</span>
+                      <span className="text-cellar-text truncate">{slice.label}</span>
                     </span>
-                    <span className="font-mono tabular-nums text-[#8e8276] shrink-0">
+                    <span className="font-mono tabular-nums text-cellar-muted shrink-0">
                       {Math.round((slice.value / total) * 100)}%
                     </span>
                   </button>
@@ -1291,7 +1291,7 @@ export function SearchView({
         <div className="space-y-4">
           {/* PLOC Signature active filter summary strip: Parent · Active Chip · Bottle Counter */}
           {!hasGlobalQuery && (
-            <div className="flex items-center justify-between gap-3 py-2.5 px-4 rounded-2xl bg-[#12100e] border border-white/[0.06]">
+            <div className="flex items-center justify-between gap-3 py-2.5 px-4 rounded-2xl bg-cellar-surface border border-cellar-border">
               <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
@@ -1300,24 +1300,24 @@ export function SearchView({
                       ? openSection(selectedSection)
                       : openHub()
                   }
-                  className="text-xs sm:text-sm text-[#8e8276] hover:text-[#f4efe8] transition-colors inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="text-xs sm:text-sm text-cellar-muted hover:text-cellar-text transition-colors inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#c9a86c]" aria-hidden="true" />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-cellar-gold" aria-hidden="true" />
                   <span>{activeSectionMeta ? activeSectionMeta.title : 'Catalogue'}</span>
                 </button>
-                <span className="min-h-[28px] px-3.5 py-0.5 rounded-full bg-[#241d15] border border-[#c9a86c]/40 text-xs sm:text-sm font-medium text-[#e3c994] truncate">
+                <span className="min-h-[28px] px-3.5 py-0.5 rounded-full bg-cellar-elevated border border-cellar-gold/35 text-xs sm:text-sm font-medium text-cellar-gold truncate">
                   {selectedSection === 'all' ? 'Tous les vins' : activeValueLabel}
                 </span>
               </div>
 
               <div
-                className="min-h-[28px] px-3 rounded-full bg-[#1d1916] border border-white/[0.08] inline-flex items-center gap-1.5 shrink-0 tabular-nums"
+                className="min-h-[28px] px-3 rounded-full bg-cellar-elevated border border-cellar-border inline-flex items-center gap-1.5 shrink-0 tabular-nums"
                 title={`${listTotals.bottles} bouteilles au total dans cette sélection`}
               >
-                <span className="font-mono text-xs sm:text-sm font-semibold text-[#f4efe8]">
+                <span className="font-mono text-xs sm:text-sm font-semibold text-cellar-text">
                   {listTotals.bottles}
                 </span>
-                <BottleGlyph className="w-2.5 h-4 text-[#c9a86c] rotate-12" />
+                <BottleGlyph className="w-2.5 h-4 text-cellar-gold rotate-12" />
               </div>
             </div>
           )}
@@ -1332,8 +1332,8 @@ export function SearchView({
                     onClick={() => setSubColorFilter('')}
                     className={`min-h-[30px] px-3 rounded-full text-xs border transition-colors cursor-pointer ${
                       subColorFilter === ''
-                        ? 'bg-white/[0.08] text-[#f4efe8] border-[#c9a86c]/55'
-                        : 'bg-[#12100e] text-[#9e9286] border-white/[0.07] hover:text-[#f4efe8]'
+                        ? 'bg-cellar-elevated text-cellar-text border-cellar-gold/55 font-medium'
+                        : 'bg-cellar-surface text-cellar-secondary border-cellar-border hover:text-cellar-text'
                     }`}
                   >
                     Toutes couleurs
@@ -1348,8 +1348,8 @@ export function SearchView({
                         onClick={() => setSubColorFilter(active ? '' : c)}
                         className={`min-h-[30px] px-3 rounded-full text-xs border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                           active
-                            ? 'bg-white/[0.08] text-[#f4efe8] border-[#c9a86c]/55'
-                            : 'bg-[#12100e] text-[#9e9286] border-white/[0.07] hover:text-[#f4efe8]'
+                            ? 'bg-cellar-elevated text-cellar-text border-cellar-gold/55 font-medium'
+                            : 'bg-cellar-surface text-cellar-secondary border-cellar-border hover:text-cellar-text'
                         }`}
                       >
                         <span aria-hidden="true" className={`w-2 h-2 rounded-full ${tok.swatchBg}`} />
@@ -1363,7 +1363,7 @@ export function SearchView({
                 <button
                   type="button"
                   onClick={() => openSection('color')}
-                  className="min-h-[30px] px-3 rounded-full text-xs border border-white/[0.08] bg-[#12100e] text-[#e3c994] hover:border-[#c9a86c]/55 cursor-pointer"
+                  className="min-h-[30px] px-3 rounded-full text-xs border border-cellar-border bg-cellar-surface text-cellar-gold hover:border-cellar-gold/55 cursor-pointer"
                 >
                   Changer de couleur
                 </button>
@@ -1372,14 +1372,14 @@ export function SearchView({
 
             <div className="relative shrink-0 flex items-center self-start md:self-auto">
               <ArrowUpDown
-                className="w-3.5 h-3.5 text-[#8e8276] absolute left-3 pointer-events-none"
+                className="w-3.5 h-3.5 text-cellar-muted absolute left-3 pointer-events-none"
                 aria-hidden="true"
               />
               <select
                 aria-label="Trier la liste des vins"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as WineSortKey)}
-                className="min-h-[34px] pl-8 pr-3.5 rounded-full bg-[#12100e] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none text-xs text-[#f4efe8]"
+                className="min-h-[34px] pl-8 pr-3.5 rounded-full bg-cellar-input border border-cellar-border focus:border-cellar-gold/70 focus:outline-none text-xs text-cellar-text"
               >
                 <option value="name_asc">Nom (A → Z)</option>
                 <option value="vintage_desc">Millésime (récent)</option>
@@ -1393,15 +1393,15 @@ export function SearchView({
           </div>
 
           {filteredWines.length === 0 ? (
-            <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-12 text-center space-y-3">
-              <p className="font-serif text-2xl text-[#f4efe8]">Aucun vin trouvé</p>
-              <p className="text-sm text-[#8e8276]">
+            <div className="rounded-2xl border border-cellar-border bg-cellar-surface p-12 text-center space-y-3">
+              <p className="font-serif text-2xl text-cellar-text">Aucun vin trouvé</p>
+              <p className="text-sm text-cellar-muted">
                 Aucun flacon ne correspond à cette sélection.
               </p>
               <button
                 type="button"
                 onClick={openHub}
-                className="min-h-[38px] px-4 rounded-full border border-[#c9a86c]/40 text-xs text-[#e3c994] hover:bg-[#c9a86c]/10 cursor-pointer"
+                className="min-h-[38px] px-4 rounded-full border border-cellar-gold/40 text-xs text-cellar-gold hover:bg-cellar-elevated cursor-pointer"
               >
                 Retour aux filtres
               </button>
@@ -1427,7 +1427,7 @@ export function SearchView({
             </div>
           ) : layout === 'list' ? (
             /* PLOC Signature Clean Wine List Rows */
-            <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] divide-y divide-white/[0.05] overflow-hidden">
+            <div className="rounded-2xl border border-cellar-border bg-cellar-surface divide-y divide-cellar-border-soft overflow-hidden shadow-xs">
               {filteredWines.slice(0, visibleLimit).map((w) => {
                 const tok = WINE_COLOR_TOKENS[w.couleur];
                 const mat = getMaturityStatus(w.apogee);
@@ -1438,7 +1438,7 @@ export function SearchView({
                 return (
                   <div
                     key={w.idVin}
-                    className="p-3.5 sm:px-5 sm:py-4 hover:bg-white/[0.025] transition-colors flex items-center justify-between gap-3 sm:gap-4"
+                    className="p-3.5 sm:px-5 sm:py-4 hover:bg-cellar-elevated/55 transition-colors flex items-center justify-between gap-3 sm:gap-4"
                   >
                     <button
                       type="button"
@@ -1452,48 +1452,48 @@ export function SearchView({
                             aria-hidden="true"
                             className={`w-2 h-2 rounded-full shrink-0 ${tok.swatchBg}`}
                           />
-                          <h2 className="font-serif text-lg sm:text-xl leading-tight text-[#f4efe8] group-hover:text-[#e3c994] transition-colors truncate">
+                          <h2 className="font-serif text-lg sm:text-xl leading-tight text-cellar-text group-hover:text-cellar-gold transition-colors truncate">
                             {w.nom}
                           </h2>
-                          <span className="font-mono text-xs tabular-nums text-[#d9bd86] px-2 py-0.5 rounded-full bg-[#1e1812] border border-white/[0.06] shrink-0">
+                          <span className="font-mono text-xs tabular-nums text-cellar-gold px-2 py-0.5 rounded-full bg-cellar-elevated border border-cellar-border-soft shrink-0">
                             {w.millesime ?? 'NM'}
                           </span>
                           {formatBadge && (
                             <span
                               title={formatBadge.label}
-                              className="px-1.5 py-0.5 rounded bg-[#241c13] border border-[#c9a86c]/40 font-mono text-[10px] font-semibold text-[#e3c994] leading-none shrink-0"
+                              className="px-1.5 py-0.5 rounded bg-cellar-elevated border border-cellar-gold/40 font-mono text-[10px] font-semibold text-cellar-gold leading-none shrink-0"
                             >
                               {formatBadge.short}
                             </span>
                           )}
                         </div>
 
-                        <p className="text-xs text-[#9e9286] truncate">
+                        <p className="text-xs text-cellar-secondary truncate">
                           {[w.producteur, w.appellation || w.region, w.cepages]
                             .filter(Boolean)
                             .join(' · ') || w.couleur}
                         </p>
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#9a8d80] tabular-nums">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-cellar-muted tabular-nums">
                           {mat === 'past' ? (
-                            <span className="text-[#f094a3] font-medium">! Passé{w.apogee ? ` · ${w.apogee.replace(/\s*-\s*/, '–')}` : ''}</span>
+                            <span className="text-[#a32037] dark:text-[#f094a3] font-medium">! Passé{w.apogee ? ` · ${w.apogee.replace(/\s*-\s*/, '–')}` : ''}</span>
                           ) : mat === 'to_drink' ? (
-                            <span className="text-[#f0b467]">◆ À boire{w.apogee ? ` · ${w.apogee.replace(/\s*-\s*/, '–')}` : ''}</span>
+                            <span className="text-[#9a5b13] dark:text-[#f0b467]">◆ À boire{w.apogee ? ` · ${w.apogee.replace(/\s*-\s*/, '–')}` : ''}</span>
                           ) : mat === 'peak' ? (
-                            <span className="text-[#d9bd86]">◇ Apogée{w.apogee ? ` · ${w.apogee.replace(/\s*-\s*/, '–')}` : ''}</span>
+                            <span className="text-cellar-gold">◇ Apogée{w.apogee ? ` · ${w.apogee.replace(/\s*-\s*/, '–')}` : ''}</span>
                           ) : w.apogee ? (
                             <span className="font-mono">{w.apogee.replace(/\s*-\s*/, '–')}</span>
                           ) : null}
                           {w.estimation !== null && (
                             <span className="font-mono">{formatEuro(w.estimation)}</span>
                           )}
-                          <span className="text-[#9a8d80]">{slotLabel}</span>
+                          <span className="text-cellar-muted">{slotLabel}</span>
                         </div>
                       </div>
                     </button>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono tabular-nums text-xs sm:text-sm font-medium text-[#f4efe8] px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.06] whitespace-nowrap">
+                      <span className="font-mono tabular-nums text-xs sm:text-sm font-medium text-cellar-text px-2.5 py-1 rounded-full bg-cellar-elevated border border-cellar-border-soft whitespace-nowrap">
                         {w.stock} bt
                       </span>
 
@@ -1503,7 +1503,7 @@ export function SearchView({
                           onClick={() => onLocateOnPlan(w)}
                           aria-label={`Voir ${w.nom} sur le plan`}
                           title="Voir sur le plan"
-                          className="hidden sm:inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.025] hover:border-[#c9a86c]/55 text-[#e0c38e] transition-colors cursor-pointer"
+                          className="hidden sm:inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full border border-cellar-border bg-cellar-surface hover:border-cellar-gold/55 text-cellar-gold transition-colors cursor-pointer"
                         >
                           <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -1515,7 +1515,7 @@ export function SearchView({
                         onClick={() => onConsumeOne(w, wSlots[0])}
                         aria-label={`Sortir 1 bouteille de ${w.nom}`}
                         title="Sortir 1 bouteille (-1)"
-                        className="min-h-[38px] min-w-[38px] rounded-full border border-[#7c2434]/50 bg-[#241317] hover:bg-[#381d23] disabled:opacity-35 text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
+                        className="min-h-[38px] min-w-[38px] rounded-full border border-rose-200 dark:border-[#7c2434]/50 bg-rose-50 dark:bg-[#241317] hover:bg-rose-100 dark:hover:bg-[#381d23] disabled:opacity-35 text-[#8b2635] dark:text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -1526,10 +1526,10 @@ export function SearchView({
             </div>
           ) : (
             /* Dense table view */
-            <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] overflow-x-auto">
+            <div className="rounded-2xl border border-cellar-border bg-cellar-surface overflow-x-auto shadow-xs">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/[0.06] text-xs text-[#9a8d80]">
+                  <tr className="border-b border-cellar-border text-xs text-cellar-muted bg-cellar-elevated/45">
                     <th className="py-3.5 px-4 font-medium">Vin / Producteur</th>
                     <th className="py-3.5 px-3 font-medium">Couleur</th>
                     <th className="py-3.5 px-3 font-medium">Mill.</th>
@@ -1541,14 +1541,14 @@ export function SearchView({
                     <th className="py-3.5 px-4 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.05] text-sm">
+                <tbody className="divide-y divide-cellar-border-soft text-sm">
                   {filteredWines.slice(0, visibleLimit).map((w) => {
                     const tok = WINE_COLOR_TOKENS[w.couleur];
                     const mat = getMaturityStatus(w.apogee);
                     const formatBadge = getBottleFormatBadge(w.formatBouteille);
                     const wSlots = slotsByVin.get(w.idVin) ?? [];
                     return (
-                      <tr key={w.idVin} className="hover:bg-white/[0.025] transition-colors">
+                      <tr key={w.idVin} className="hover:bg-cellar-elevated/45 transition-colors">
                         <td className="py-3 px-4">
                           <button
                             type="button"
@@ -1557,18 +1557,18 @@ export function SearchView({
                           >
                             <WineBottleThumb wine={w} size="xs" />
                             <div className="min-w-0">
-                              <div className="font-medium text-[#f4efe8] group-hover:text-[#d9bd86] transition-colors flex items-center gap-1.5">
+                              <div className="font-medium text-cellar-text group-hover:text-cellar-gold transition-colors flex items-center gap-1.5">
                                 <span>{w.nom}</span>
                                 {formatBadge && (
                                   <span
                                     title={formatBadge.label}
-                                    className="px-1.5 py-0.5 rounded bg-[#241c13] border border-[#c9a86c]/40 font-mono text-[10px] font-semibold text-[#e3c994] leading-none"
+                                    className="px-1.5 py-0.5 rounded bg-cellar-elevated border border-cellar-gold/40 font-mono text-[10px] font-semibold text-cellar-gold leading-none"
                                   >
                                     {formatBadge.short}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-xs text-[#9a8d80] mt-0.5 truncate">
+                              <div className="text-xs text-cellar-muted mt-0.5 truncate">
                                 {w.producteur || 'Producteur non renseigné'}
                               </div>
                             </div>
@@ -1577,32 +1577,32 @@ export function SearchView({
                         <td className="py-3 px-3 text-xs whitespace-nowrap">
                           <span className={tok.textAccent}>{w.couleur}</span>
                         </td>
-                        <td className="py-3 px-3 font-mono tabular-nums text-xs text-[#f4efe8] whitespace-nowrap">
+                        <td className="py-3 px-3 font-mono tabular-nums text-xs text-cellar-text whitespace-nowrap">
                           {w.millesime ?? 'NM'}
                         </td>
-                        <td className="py-3 px-3 text-xs text-[#bdb2a5]">
+                        <td className="py-3 px-3 text-xs text-cellar-secondary">
                           {[w.region, w.appellation].filter(Boolean).join(' · ') || '—'}
                         </td>
-                        <td className="py-3 px-3 text-xs text-[#9e9286] whitespace-nowrap">
+                        <td className="py-3 px-3 text-xs text-cellar-muted whitespace-nowrap">
                           {formatSlotSummary(wSlots)}
                         </td>
                         <td className="py-3 px-3 text-xs whitespace-nowrap">
                           {mat === 'past' ? (
-                            <span className="text-[#f094a3] font-medium">! {w.apogee || 'Passé'}</span>
+                            <span className="text-[#a32037] dark:text-[#f094a3] font-medium">! {w.apogee || 'Passé'}</span>
                           ) : mat === 'to_drink' ? (
-                            <span className="text-[#f0b467]">◆ {w.apogee || 'À boire'}</span>
+                            <span className="text-[#9a5b13] dark:text-[#f0b467]">◆ {w.apogee || 'À boire'}</span>
                           ) : mat === 'peak' ? (
-                            <span className="text-[#d9bd86]">◇ {w.apogee || 'À point'}</span>
+                            <span className="text-cellar-gold">◇ {w.apogee || 'À point'}</span>
                           ) : (
-                            <span className="text-[#9a8d80] font-mono tabular-nums">
+                            <span className="text-cellar-muted font-mono tabular-nums">
                               {w.apogee || MATURITY_LABELS[mat]}
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono tabular-nums text-xs text-[#f4efe8]">
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-xs text-cellar-text">
                           {w.stock}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono tabular-nums text-xs text-[#bdb2a5] whitespace-nowrap">
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-xs text-cellar-secondary whitespace-nowrap">
                           <div>{w.estimation !== null ? formatEuro(w.estimation) : '—'}</div>
                           {w.estimation !== null &&
                             w.estimation > 0 &&
@@ -1615,7 +1615,7 @@ export function SearchView({
                                 <div
                                   title={`Achat : ${formatEuro(w.prixAchat)}`}
                                   className={`text-[10px] mt-0.5 ${
-                                    diff > 0 ? 'text-[#8fd1a6]' : 'text-[#f094a3]'
+                                    diff > 0 ? 'text-cellar-sage' : 'text-[#a32037] dark:text-[#f094a3]'
                                   }`}
                                 >
                                   {formatSignedEuro(diff)}
@@ -1630,7 +1630,7 @@ export function SearchView({
                                 type="button"
                                 onClick={() => onLocateOnPlan(w)}
                                 aria-label={`Voir ${w.nom} sur le plan`}
-                                className="min-h-[38px] px-3 rounded-full border border-white/[0.08] bg-white/[0.03] hover:border-[#c9a86c]/55 text-xs text-[#e0c38e] inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                                className="min-h-[38px] px-3 rounded-full border border-cellar-border bg-cellar-surface hover:border-cellar-gold/55 text-xs text-cellar-gold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
                               >
                                 <MapPin className="w-3 h-3" aria-hidden="true" />
                                 <span>Plan</span>
@@ -1642,7 +1642,7 @@ export function SearchView({
                               onClick={() => onConsumeOne(w, wSlots[0])}
                               aria-label={`Sortir 1 bouteille de ${w.nom}`}
                               title="Sortir 1 bouteille (-1)"
-                              className="min-h-[38px] min-w-[38px] rounded-full border border-[#7c2434]/50 bg-[#241317] hover:bg-[#381d23] disabled:opacity-35 text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
+                              className="min-h-[38px] min-w-[38px] rounded-full border border-rose-200 dark:border-[#7c2434]/50 bg-rose-50 dark:bg-[#241317] hover:bg-rose-100 dark:hover:bg-[#381d23] disabled:opacity-35 text-[#8b2635] dark:text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
                             >
                               <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
@@ -1661,7 +1661,7 @@ export function SearchView({
               <button
                 type="button"
                 onClick={() => setVisibleLimit((prev) => prev + 60)}
-                className="min-h-[42px] px-6 rounded-full border border-white/[0.1] bg-[#12100e] hover:border-[#c9a86c]/55 text-xs font-medium text-[#e3c994] transition-colors cursor-pointer"
+                className="min-h-[42px] px-6 rounded-full border border-cellar-border bg-cellar-surface hover:border-cellar-gold/55 text-xs font-medium text-cellar-gold transition-colors cursor-pointer"
               >
                 Afficher la suite ({filteredWines.length - visibleLimit} restante{filteredWines.length - visibleLimit > 1 ? 's' : ''})
               </button>

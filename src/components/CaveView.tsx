@@ -14,12 +14,9 @@ import {
 import type { CellarSlot, CellarZone, UnplacedBottle, Wine } from '../types/cellar';
 import { getMaturityStatus, MATURITY_LABELS } from '../utils/plocParser';
 import { WINE_COLORS, WINE_COLOR_TOKENS } from '../utils/wineTheme';
-import {
-  formatShortVintage,
-  getBottleFormatBadge,
-  RACK_CAPSULE_STYLES,
-} from '../utils/winePhoto';
+import { getBottleFormatBadge } from '../utils/winePhoto';
 import { WineBottleThumb } from './WineBottleThumb';
+import { RackBottleVisual } from './RackBottleVisual';
 
 export type CaveViewMode = 'rack' | 'grid';
 
@@ -201,17 +198,17 @@ export function CaveView({
       {/* Calm, airy header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <h1 className="font-serif text-3xl md:text-[40px] font-medium text-[#f4efe8] tracking-tight leading-none">
+          <h1 className="font-serif text-3xl md:text-[40px] font-medium text-cellar-text tracking-tight leading-none">
             {activeZone ? activeZone.nom : 'Plan de cave'}
           </h1>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#a89c8f] tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-cellar-muted tabular-nums">
             {activeZone ? (
               <>
-                <span className="font-mono text-xs text-[#c9a86c]">
+                <span className="font-mono text-xs text-cellar-gold font-medium">
                   {zoneStats.occupied} / {zoneStats.capacity}
                 </span>
-                <span aria-hidden="true" className="hidden sm:inline text-[#4a4139]">·</span>
-                <span className="text-xs sm:text-sm">
+                <span aria-hidden="true" className="hidden sm:inline text-cellar-border">·</span>
+                <span className="text-xs sm:text-sm text-cellar-secondary">
                   {activeZone.description || `${activeZone.lignes} × ${activeZone.colonnes} emplacements`}
                 </span>
               </>
@@ -220,14 +217,14 @@ export function CaveView({
             )}
             {unplaced.length > 0 && (
               <>
-                <span aria-hidden="true" className="hidden sm:inline text-[#4a4139]">·</span>
+                <span aria-hidden="true" className="hidden sm:inline text-cellar-border">·</span>
                 <button
                   type="button"
                   onClick={() => setShowUnplacedTray((v) => !v)}
                   aria-expanded={showUnplacedTray}
-                  className="min-h-[36px] inline-flex items-center gap-1.5 text-xs text-[#e3c994] hover:text-[#f4efe8] transition-colors cursor-pointer"
+                  className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-cellar-gold hover:text-cellar-text transition-colors cursor-pointer"
                 >
-                  <Package className="w-3.5 h-3.5 text-[#c9a86c]" aria-hidden="true" />
+                  <Package className="w-3.5 h-3.5 text-cellar-gold" aria-hidden="true" />
                   <span>{unplaced.length} à placer</span>
                 </button>
               </>
@@ -238,7 +235,7 @@ export function CaveView({
         {/* Right minimalist controls: zone switch + Rack/Grille toggle + manage */}
         <div className="flex flex-wrap items-center gap-2.5">
           {zones.length > 1 && (
-            <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.03] border border-white/[0.06] overflow-x-auto max-w-full">
+            <div className="flex items-center gap-1 p-1 rounded-full bg-cellar-elevated border border-cellar-border overflow-x-auto max-w-full">
               {zones.map((z) => {
                 const count = zoneCountsMap.get(z.nom) ?? 0;
                 const isActive = activeZone?.id === z.id;
@@ -249,11 +246,11 @@ export function CaveView({
                     onClick={() => onSelectZone(z.nom)}
                     className={`min-h-[38px] px-3.5 py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                       isActive
-                        ? 'bg-[#26201a] text-[#f4efe8] shadow-sm'
-                        : 'text-[#9a8d80] hover:text-[#e6dfd5]'
+                        ? 'bg-cellar-surface text-cellar-text shadow-sm'
+                        : 'text-cellar-muted hover:text-cellar-text'
                     }`}
                   >
-                    {z.nom} <span className="text-[#9a8d80] font-mono ml-1">{count}</span>
+                    {z.nom} <span className="text-cellar-muted font-mono ml-1">{count}</span>
                   </button>
                 );
               })}
@@ -264,7 +261,7 @@ export function CaveView({
           <div
             role="group"
             aria-label="Mode d’affichage de la cave"
-            className="flex items-center gap-1 p-1 rounded-full bg-white/[0.03] border border-white/[0.06]"
+            className="flex items-center gap-1 p-1 rounded-full bg-cellar-elevated border border-cellar-border"
           >
             <button
               type="button"
@@ -272,8 +269,8 @@ export function CaveView({
               aria-pressed={viewMode === 'rack'}
               className={`min-h-[38px] px-3.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                 viewMode === 'rack'
-                  ? 'bg-[#26201a] text-[#e3c994] shadow-sm'
-                  : 'text-[#9a8d80] hover:text-[#e6dfd5]'
+                  ? 'bg-cellar-surface text-cellar-gold shadow-sm'
+                  : 'text-cellar-muted hover:text-cellar-text'
               }`}
             >
               <CircleDot className="w-3.5 h-3.5" aria-hidden="true" />
@@ -285,8 +282,8 @@ export function CaveView({
               aria-pressed={viewMode === 'grid'}
               className={`min-h-[38px] px-3.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                 viewMode === 'grid'
-                  ? 'bg-[#26201a] text-[#e3c994] shadow-sm'
-                  : 'text-[#9a8d80] hover:text-[#e6dfd5]'
+                  ? 'bg-cellar-surface text-cellar-gold shadow-sm'
+                  : 'text-cellar-muted hover:text-cellar-text'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
@@ -300,7 +297,7 @@ export function CaveView({
                 type="button"
                 onClick={() => onOpenEditZone(activeZone)}
                 aria-label={`Modifier le casier ${activeZone.nom}`}
-                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.02] hover:bg-white/[0.06] text-[#a89c8f] hover:text-[#f4efe8] transition-colors cursor-pointer"
+                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-full border border-cellar-border bg-cellar-surface hover:bg-cellar-hover text-cellar-secondary hover:text-cellar-text transition-colors cursor-pointer"
               >
                 <Settings2 className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -309,9 +306,9 @@ export function CaveView({
               type="button"
               onClick={onOpenNewZone}
               aria-label="Ajouter un nouveau casier"
-              className="min-h-[42px] px-3.5 flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.02] hover:bg-white/[0.06] text-xs text-[#e6dfd5] whitespace-nowrap transition-colors cursor-pointer"
+              className="min-h-[42px] px-3.5 flex items-center gap-1.5 rounded-full border border-cellar-border bg-cellar-surface hover:bg-cellar-hover text-xs font-medium text-cellar-text whitespace-nowrap transition-colors cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5 text-[#c9a86c]" aria-hidden="true" />
+              <Plus className="w-3.5 h-3.5 text-cellar-gold" aria-hidden="true" />
               <span>Casier</span>
             </button>
           </div>
@@ -322,10 +319,10 @@ export function CaveView({
       {movingSlot && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#1f1912] border border-[#c9a86c]/40 text-sm"
+          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-amber-50/90 dark:bg-[#1b1f27] border border-amber-300/80 dark:border-[#dfb976]/45 text-sm"
         >
-          <div className="flex items-center gap-2.5 text-[#f4efe8]">
-            <ArrowRightLeft className="w-4 h-4 text-[#c9a86c] shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2.5 text-cellar-text">
+            <ArrowRightLeft className="w-4 h-4 text-cellar-gold shrink-0" aria-hidden="true" />
             <span>
               Déplacement : <strong>{movingSlot.nomDuVin}</strong> — sélectionnez une case vide.
             </span>
@@ -333,7 +330,7 @@ export function CaveView({
           <button
             type="button"
             onClick={onCancelMove}
-            className="min-h-[36px] px-3 text-xs text-[#e3c994] hover:text-[#f4efe8] inline-flex items-center gap-1 cursor-pointer"
+            className="min-h-[36px] px-3 text-xs font-medium text-cellar-gold hover:text-cellar-text inline-flex items-center gap-1 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Annuler</span>
@@ -344,10 +341,10 @@ export function CaveView({
       {placingItem && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#1f1912] border border-[#c9a86c]/40 text-sm"
+          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-amber-50/90 dark:bg-[#1b1f27] border border-amber-300/80 dark:border-[#dfb976]/45 text-sm"
         >
-          <div className="flex items-center gap-2.5 text-[#f4efe8]">
-            <Package className="w-4 h-4 text-[#c9a86c] shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2.5 text-cellar-text">
+            <Package className="w-4 h-4 text-cellar-gold shrink-0" aria-hidden="true" />
             <span>
               Placement : <strong>{placingItem.nomDuVin}</strong>
               {placingItem.millesime ? ` (${placingItem.millesime})` : ''} — touchez une case vide.
@@ -356,7 +353,7 @@ export function CaveView({
           <button
             type="button"
             onClick={onCancelPlaceUnplaced}
-            className="min-h-[36px] px-3 text-xs text-[#e3c994] hover:text-[#f4efe8] inline-flex items-center gap-1 cursor-pointer"
+            className="min-h-[36px] px-3 text-xs font-medium text-cellar-gold hover:text-cellar-text inline-flex items-center gap-1 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Annuler</span>
@@ -367,10 +364,10 @@ export function CaveView({
       {highlightedWine && !movingSlot && !placingItem && (
         <div
           role="status"
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#1c1712] border border-[#c9a86c]/45 text-sm"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl bg-amber-50/90 dark:bg-[#1b1f27] border border-amber-300/80 dark:border-[#dfb976]/50 text-sm"
         >
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[#f4efe8] min-w-0">
-            <MapPin className="w-4 h-4 text-[#c9a86c] shrink-0" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-cellar-text min-w-0">
+            <MapPin className="w-4 h-4 text-cellar-gold shrink-0" aria-hidden="true" />
             <span>
               <strong>{highlightedWine.nom}</strong>
               {highlightedWine.millesime ? ` ${highlightedWine.millesime}` : ''}
@@ -387,8 +384,8 @@ export function CaveView({
                       onClick={() => onSelectZone(group.zoneName)}
                       className={`min-h-[32px] px-2.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums border transition-colors cursor-pointer ${
                         isActiveGroup
-                          ? 'bg-[#c9a86c]/20 border-[#c9a86c]/60 text-[#f4efe8]'
-                          : 'bg-white/[0.04] border-white/[0.1] text-[#d9bd86] hover:border-[#c9a86c]/45'
+                          ? 'bg-cellar-gold/15 border-cellar-gold text-cellar-text font-medium'
+                          : 'bg-cellar-surface border-cellar-border text-cellar-gold hover:border-cellar-gold/60'
                       }`}
                     >
                       {group.zoneName} · {coords}
@@ -401,7 +398,7 @@ export function CaveView({
           <button
             type="button"
             onClick={onClearHighlight}
-            className="min-h-[36px] px-3 text-xs text-[#a89c8f] hover:text-[#f4efe8] inline-flex items-center gap-1 shrink-0 self-end sm:self-center cursor-pointer"
+            className="min-h-[36px] px-3 text-xs text-cellar-muted hover:text-cellar-text inline-flex items-center gap-1 shrink-0 self-end sm:self-center cursor-pointer"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Tout afficher</span>
@@ -411,7 +408,7 @@ export function CaveView({
 
       {/* Unplaced bottles collapsible tray */}
       {showUnplacedTray && unplaced.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 p-4 rounded-2xl bg-[#13110f] border border-white/[0.06]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 p-4 rounded-2xl bg-cellar-surface border border-cellar-border">
           {unplaced.map((item) => {
             const w = winesById.get(item.idVin);
             const tok = WINE_COLOR_TOKENS[w?.couleur ?? 'Rouge'];
@@ -423,20 +420,20 @@ export function CaveView({
                 onClick={() => onStartPlaceUnplaced(item.id)}
                 className={`text-left p-3 rounded-xl border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
                   selected
-                    ? 'bg-[#261f16] border-[#c9a86c]/70'
-                    : 'bg-[#0f0d0c] border-white/[0.06] hover:border-white/[0.16]'
+                    ? 'bg-amber-50 dark:bg-[#232833] border-cellar-gold'
+                    : 'bg-cellar-bg border-cellar-border-soft hover:border-cellar-gold/60'
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-sm text-[#f4efe8] font-medium truncate">
+                  <div className="flex items-center gap-2 text-sm text-cellar-text font-medium truncate">
                     <span className={`w-2 h-2 rounded-full shrink-0 ${tok.swatchBg}`} aria-hidden="true" />
                     {item.nomDuVin}
                   </div>
-                  <div className="text-[11px] text-[#9a8d80] mt-0.5 tabular-nums truncate">
+                  <div className="text-[11px] text-cellar-muted mt-0.5 tabular-nums truncate">
                     {item.millesime ?? 'NM'} · {w?.appellation || w?.region || 'Cave'}
                   </div>
                 </div>
-                <span className="text-[11px] text-[#c9a86c] shrink-0 font-medium">
+                <span className="text-[11px] text-cellar-gold shrink-0 font-medium">
                   {selected ? 'Active' : 'Placer'}
                 </span>
               </button>
@@ -451,31 +448,33 @@ export function CaveView({
           /* ===== MODE RACK À BOUTEILLES COMPACT ===== */
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,max-content)_minmax(320px,380px)] lg:justify-center gap-6 lg:gap-8 items-start">
             <div className="space-y-3.5 min-w-0">
-              <div className="rack-cabinet rounded-2xl border border-white/[0.07] p-3 sm:px-6 sm:py-5 overflow-x-auto">
+              {/* Proposition #3 — Architectural 3D smoked-oak & anodized metal cellar showcase */}
+              <div className="rack-cabinet rounded-2xl p-2.5 sm:px-6 sm:py-5 overflow-x-auto">
+                <div aria-hidden="true" className="rack-led-bar h-[2.5px] w-full mb-3.5 rounded-full" />
                 <div
-                  className="grid gap-1.5 sm:gap-2 mx-auto w-fit max-w-full"
+                  className="grid gap-x-1.5 sm:gap-x-2 gap-y-1 mx-auto w-fit min-w-max"
                   style={{
-                    gridTemplateColumns: `22px repeat(${activeZone.colonnes}, minmax(48px, 58px))`,
+                    gridTemplateColumns: `18px repeat(${activeZone.colonnes}, clamp(42px, 11.2vw, 58px))`,
                   }}
                   data-testid="cellar-rack"
                 >
-                  {/* Column index header */}
+                  {/* Column index header (stays crisp on dark smoked oak in both themes) */}
                   <div />
                   {Array.from({ length: activeZone.colonnes }, (_, ci) => (
                     <div
                       key={`rc-${ci + 1}`}
-                      className="text-center text-[10px] font-mono tabular-nums text-[#9a8d80] pb-0.5"
+                      className="text-center text-[10px] font-mono tabular-nums text-[#a69a8a] pb-0.5"
                     >
                       C{ci + 1}
                     </div>
                   ))}
 
-                  {/* Compact rack rows & cubbies */}
+                  {/* 3D recessed cubby tiers & continuous horizontal cellar shelves */}
                   {Array.from({ length: activeZone.lignes }, (_, ri) => {
                     const ligne = ri + 1;
                     return (
                       <div key={`rrow-${ligne}`} className="contents">
-                        <div className="flex items-center justify-center text-[10px] font-mono tabular-nums text-[#9a8d80]">
+                        <div className="flex items-center justify-center text-[10px] font-mono tabular-nums text-[#a69a8a]">
                           L{ligne}
                         </div>
                         {Array.from({ length: activeZone.colonnes }, (_, ci) => {
@@ -484,7 +483,6 @@ export function CaveView({
                           const wine = slot ? winesById.get(slot.idVin) : undefined;
 
                           if (slot && wine) {
-                            const cap = RACK_CAPSULE_STYLES[wine.couleur];
                             const maturity = getMaturityStatus(wine.apogee);
                             const fmtBadge = getBottleFormatBadge(wine.formatBouteille);
                             const isHighlighted = highlightedWineId === wine.idVin;
@@ -501,8 +499,9 @@ export function CaveView({
                             return (
                               <div
                                 key={`${ligne}:${colonne}`}
-                                className="rack-cubby rounded-lg h-[48px] sm:h-[56px] flex items-center justify-center relative"
+                                className="rack-cubby h-[50px] sm:h-[60px] flex items-center justify-center relative"
                               >
+                                <span aria-hidden="true" className="rack-cubby-cavity" />
                                 <button
                                   ref={isFirstHighlighted ? firstHighlightedRef : undefined}
                                   type="button"
@@ -514,52 +513,38 @@ export function CaveView({
                                   } (${wine.couleur}), ${activeZone.nom} L${ligne} C${colonne}${
                                     maturity !== 'unknown' ? `, ${MATURITY_LABELS[maturity]}` : ''
                                   }`}
-                                  className={`bottle-end relative w-[40px] h-[40px] sm:w-[44px] sm:h-[44px] rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
+                                  className={`bottle-end relative z-10 w-[41px] h-[41px] sm:w-[50px] sm:h-[50px] rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
                                     isHighlighted ? 'slot-highlighted scale-110 ring-2 ring-[#e3c994] z-20' : ''
                                   } ${isDimmed ? 'opacity-25 scale-[0.9] saturate-50' : ''} ${
                                     isBeingMoved ? 'opacity-40 scale-95' : ''
                                   }`}
-                                  style={{
-                                    background: cap.outerRing,
-                                    ...(isHighlighted
-                                      ? {}
-                                      : {
-                                          boxShadow:
-                                            maturity === 'past'
-                                              ? '0 0 0 1.5px rgba(224, 98, 118, 0.9), 0 4px 10px rgba(0,0,0,0.75)'
-                                              : maturity === 'to_drink'
-                                                ? '0 0 0 1.5px rgba(240, 178, 96, 0.8), 0 4px 10px rgba(0,0,0,0.75)'
-                                                : maturity === 'peak'
-                                                  ? '0 0 0 1.5px rgba(201, 168, 108, 0.55), 0 4px 10px rgba(0,0,0,0.75)'
-                                                  : '0 0 0 1px rgba(255,255,255,0.08), 0 4px 10px rgba(0,0,0,0.75)',
-                                        }),
-                                  }}
+                                  style={
+                                    isHighlighted
+                                      ? undefined
+                                      : maturity === 'past'
+                                        ? { boxShadow: '0 0 0 1.5px rgba(224, 98, 118, 0.92)' }
+                                        : undefined
+                                  }
                                 >
-                                  <span
-                                    className={`w-[74%] h-[74%] rounded-full flex items-center justify-center relative overflow-hidden ${cap.textColor}`}
-                                    style={{
-                                      background: cap.innerCap,
-                                      boxShadow: `inset 0 1.5px 3px ${cap.highlightColor}, inset 0 -2px 4px rgba(0,0,0,0.5)`,
-                                    }}
-                                  >
-                                    <span className="font-mono text-[10px] sm:text-[11px] font-medium tabular-nums tracking-tight leading-none">
-                                      {formatShortVintage(wine.millesime)}
-                                    </span>
-                                  </span>
+                                  <RackBottleVisual
+                                    color={wine.couleur}
+                                    millesime={wine.millesime}
+                                    dimmed={isDimmed}
+                                  />
 
                                   {maturity === 'past' ? (
                                     <span
                                       aria-hidden="true"
                                       title="Passé son apogée"
-                                      className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#c93b52] border border-[#0e0b09] text-[#fff] text-[9px] font-bold flex items-center justify-center leading-none"
+                                      className="absolute -top-0.5 -right-0.5 z-20 w-3.5 h-3.5 rounded-full bg-[#c93b52] border border-[#0e0b09] text-[#fff] text-[9px] font-bold flex items-center justify-center leading-none shadow-sm"
                                     >
                                       !
                                     </span>
                                   ) : (maturity === 'to_drink' || maturity === 'peak') && (
                                     <span
                                       aria-hidden="true"
-                                      className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-[#0e0b09] ${
-                                        maturity === 'to_drink' ? 'bg-[#f0b260]' : 'bg-[#c9a86c]'
+                                      className={`absolute -top-0.5 -right-0.5 z-20 w-2.5 h-2.5 rounded-full border border-[#101318] shadow-xs ${
+                                        maturity === 'to_drink' ? 'bg-[#f0b260]' : 'bg-[#dfb976]'
                                       }`}
                                     />
                                   )}
@@ -568,7 +553,7 @@ export function CaveView({
                                     <span
                                       aria-hidden="true"
                                       title={fmtBadge.label}
-                                      className="absolute -bottom-1 -left-1 min-w-[14px] h-[14px] px-0.5 rounded bg-[#14110e] border border-[#c9a86c]/70 text-[#f4efe8] font-mono text-[8px] font-semibold flex items-center justify-center leading-none"
+                                      className="absolute -bottom-0.5 -left-0.5 z-20 min-w-[14px] h-[14px] px-0.5 rounded bg-[#14171d] border border-[#dfb976]/80 text-[#f5f6f8] font-mono text-[8px] font-semibold flex items-center justify-center leading-none shadow-sm"
                                     >
                                       {fmtBadge.short}
                                     </span>
@@ -586,29 +571,32 @@ export function CaveView({
                               aria-label={`Emplacement vide ${activeZone.nom} L${ligne} C${colonne}${
                                 isRelocatingMode ? ' — déposer ici' : ' — ajouter un vin'
                               }`}
-                              className={`group h-[48px] sm:h-[56px] rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+                              className={`group h-[50px] sm:h-[60px] flex items-center justify-center transition-all cursor-pointer ${
                                 isRelocatingMode ? 'rack-cubby-active' : 'rack-cubby hover:brightness-125'
                               }`}
                             >
+                              <span aria-hidden="true" className="rack-cubby-cavity" />
                               <Plus
-                                className={`w-3.5 h-3.5 transition-opacity ${
+                                className={`relative z-10 w-3.5 h-3.5 transition-opacity ${
                                   isRelocatingMode
-                                    ? 'text-[#c9a86c] opacity-80'
-                                    : 'text-[#8e8276] opacity-0 group-hover:opacity-90'
+                                    ? 'text-[#dfb976] opacity-95'
+                                    : 'text-[#a69a8a] opacity-0 group-hover:opacity-95'
                                 }`}
                                 aria-hidden="true"
                               />
                             </button>
                           );
                         })}
+                        {/* Continuous 3D cellar shelf rail supporting this tier (columns C1..CN) */}
+                        <div aria-hidden="true" className="rack-shelf-ledge col-start-2 -col-end-1" />
                       </div>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Compact legend directly under the oak rack */}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[#9a8d80] px-1">
+              {/* Compact legend directly under the anodized rack */}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-cellar-muted px-1">
                 {WINE_COLORS.map((c) => {
                   const tok = WINE_COLOR_TOKENS[c];
                   return (
@@ -622,33 +610,35 @@ export function CaveView({
                     </span>
                   );
                 })}
-                <span className="inline-flex items-center gap-1.5 sm:pl-2.5 sm:border-l sm:border-white/[0.08]">
+                <span className="inline-flex items-center gap-1.5 sm:pl-2.5 sm:border-l sm:border-cellar-border">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#c9a86c]" aria-hidden="true" />
                   <span>Apogée</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#f0b260]" aria-hidden="true" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#e3963e]" aria-hidden="true" />
                   <span>À boire</span>
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-[#f094a3]">
+                <span className="inline-flex items-center gap-1.5 text-[#a32037] dark:text-[#f094a3]">
                   <span className="w-3 h-3 rounded-full bg-[#c93b52] text-white text-[8px] font-bold inline-flex items-center justify-center" aria-hidden="true">!</span>
                   <span>Passé</span>
                 </span>
-                <span className="inline-flex items-center gap-1 text-[#d9bd86]">
-                  <span className="px-1 rounded bg-[#14110e] border border-[#c9a86c]/60 font-mono text-[9px]" aria-hidden="true">M</span>
+                <span className="inline-flex items-center gap-1 text-cellar-gold">
+                  <span className="px-1 rounded bg-[#14171d] border border-[#dfb976]/60 text-[#dfb976] font-mono text-[9px]" aria-hidden="true">M</span>
                   <span>Magnum</span>
                 </span>
               </div>
             </div>
 
             {/* Right-hand editorial bottle preview card with studio photo */}
-            <aside className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-5 space-y-4 lg:sticky lg:top-24">
+            <aside className="rounded-2xl border border-cellar-border bg-cellar-surface p-5 space-y-4 lg:sticky lg:top-24 shadow-sm dark:shadow-none">
               {previewWine && previewSlot ? (
                 <>
                   {isShowingUrgentDefault && (
                     <div
                       className={`flex items-center gap-1.5 text-[11px] font-medium ${
-                        previewMaturity === 'past' ? 'text-[#f094a3]' : 'text-[#f0b260]'
+                        previewMaturity === 'past'
+                          ? 'text-[#a32037] dark:text-[#f094a3]'
+                          : 'text-[#9a5b13] dark:text-[#f0b260]'
                       }`}
                     >
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -661,55 +651,55 @@ export function CaveView({
                   )}
 
                   <div className="flex items-start gap-4">
-                    <WineBottleThumb wine={previewWine} size="md" className="shadow-lg" />
+                    <WineBottleThumb wine={previewWine} size="md" className="shadow-md" />
                     <div className="min-w-0 flex-1 pt-0.5 space-y-1">
-                      <div className="flex items-center gap-2 text-[11px]">
+                      <div className="flex items-center gap-2 text-[11px] font-medium">
                         <span className={WINE_COLOR_TOKENS[previewWine.couleur].textAccent}>
                           {previewWine.couleur}
                         </span>
                         {previewWine.millesime && (
-                          <span className="font-mono tabular-nums text-[#d9bd86]">
+                          <span className="font-mono tabular-nums text-cellar-gold">
                             {previewWine.millesime}
                           </span>
                         )}
                         {previewFormatBadge && (
-                          <span className="text-[#c9a86c]">· {previewFormatBadge.label}</span>
+                          <span className="text-cellar-gold">· {previewFormatBadge.label}</span>
                         )}
                       </div>
-                      <h2 className="font-serif text-[22px] font-medium text-[#f4efe8] leading-tight">
+                      <h2 className="font-serif text-[22px] font-medium text-cellar-text leading-tight">
                         {previewWine.nom}
                       </h2>
                       {previewWine.producteur && (
-                        <p className="text-xs text-[#c9a86c] truncate">{previewWine.producteur}</p>
+                        <p className="text-xs text-cellar-gold truncate">{previewWine.producteur}</p>
                       )}
-                      <p className="text-[11px] font-mono tabular-nums text-[#9a8d80]">
+                      <p className="text-[11px] font-mono tabular-nums text-cellar-muted">
                         {previewSlot.zoneName} · L{previewSlot.ligne} C{previewSlot.colonne}
                       </p>
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-white/[0.06] space-y-2 text-xs">
+                  <div className="pt-3 border-t border-cellar-border-soft space-y-2 text-xs">
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#9a8d80]">Appellation</span>
-                      <span className="text-[#e6dfd5] text-right truncate">
+                      <span className="text-cellar-muted">Appellation</span>
+                      <span className="text-cellar-text text-right truncate">
                         {[previewWine.appellation, previewWine.region].filter(Boolean).join(' · ') || '—'}
                       </span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#9a8d80]">Cépages</span>
-                      <span className="text-[#e6dfd5] text-right truncate">
+                      <span className="text-cellar-muted">Cépages</span>
+                      <span className="text-cellar-text text-right truncate">
                         {previewWine.cepages || '—'}
                       </span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#9a8d80]">Apogée</span>
+                      <span className="text-cellar-muted">Apogée</span>
                       <span
-                        className={`font-mono tabular-nums ${
+                        className={`font-mono tabular-nums font-medium ${
                           previewMaturity === 'past'
-                            ? 'text-[#f094a3]'
+                            ? 'text-[#a32037] dark:text-[#f094a3]'
                             : previewMaturity === 'to_drink'
-                              ? 'text-[#f0b260]'
-                              : 'text-[#e3c994]'
+                              ? 'text-[#9a5b13] dark:text-[#f0b260]'
+                              : 'text-cellar-gold'
                         }`}
                       >
                         {previewWine.apogee || '—'}
@@ -717,15 +707,15 @@ export function CaveView({
                     </div>
                     {previewWine.tempService && (
                       <div className="flex justify-between gap-2">
-                        <span className="text-[#9a8d80] inline-flex items-center gap-1">
-                          <Thermometer className="w-3 h-3 text-[#c9a86c]" aria-hidden="true" />
+                        <span className="text-cellar-muted inline-flex items-center gap-1">
+                          <Thermometer className="w-3 h-3 text-cellar-gold" aria-hidden="true" />
                           Service
                         </span>
-                        <span className="text-[#e6dfd5]">{previewWine.tempService}</span>
+                        <span className="text-cellar-text">{previewWine.tempService}</span>
                       </div>
                     )}
                     {previewWine.commentaires && (
-                      <p className="text-[#bdb2a5] leading-relaxed pt-1.5 border-t border-white/[0.05] line-clamp-3">
+                      <p className="text-cellar-secondary leading-relaxed pt-1.5 border-t border-cellar-border-soft line-clamp-3">
                         {previewWine.commentaires}
                       </p>
                     )}
@@ -734,15 +724,15 @@ export function CaveView({
                   <button
                     type="button"
                     onClick={() => onClickOccupiedSlot(previewSlot)}
-                    className="w-full min-h-[42px] rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-[#f4efe8] transition-colors cursor-pointer"
+                    className="w-full min-h-[42px] rounded-full bg-cellar-elevated hover:bg-cellar-hover border border-cellar-border text-xs font-medium text-cellar-text transition-colors cursor-pointer"
                   >
                     Ouvrir la fiche complète
                   </button>
                 </>
               ) : (
                 <div className="py-8 text-center space-y-1.5">
-                  <p className="font-serif text-xl text-[#f4efe8]">Emplacement libre</p>
-                  <p className="text-xs text-[#9a8d80]">
+                  <p className="font-serif text-xl text-cellar-text">Emplacement libre</p>
+                  <p className="text-xs text-cellar-muted">
                     Survolez une capsule du casier pour voir sa photo et ses notes, ou touchez un casier vide pour ajouter une bouteille.
                   </p>
                 </div>
@@ -752,7 +742,7 @@ export function CaveView({
         ) : (
           /* ===== MODE GRILLE (VUE DÉTAILLÉE TEXTE) ===== */
           <div className="space-y-4">
-            <div className="rounded-2xl border border-white/[0.07] bg-[#12100e] p-4 md:p-5 overflow-x-auto">
+            <div className="rounded-2xl border border-cellar-border bg-cellar-surface p-4 md:p-5 overflow-x-auto shadow-sm dark:shadow-none">
               <div
                 className="grid gap-2 w-full"
                 style={{
@@ -765,7 +755,7 @@ export function CaveView({
                 {Array.from({ length: activeZone.colonnes }, (_, ci) => (
                   <div
                     key={`ch-${ci + 1}`}
-                    className="text-center text-[10px] font-mono tabular-nums text-[#9a8d80] pb-1"
+                    className="text-center text-[10px] font-mono tabular-nums text-cellar-muted pb-1"
                   >
                     C{ci + 1}
                   </div>
@@ -775,7 +765,7 @@ export function CaveView({
                   const ligne = ri + 1;
                   return (
                     <div key={`row-${ligne}`} className="contents">
-                      <div className="flex items-center justify-center text-[10px] font-mono tabular-nums text-[#9a8d80]">
+                      <div className="flex items-center justify-center text-[10px] font-mono tabular-nums text-cellar-muted">
                         L{ligne}
                       </div>
                       {Array.from({ length: activeZone.colonnes }, (_, ci) => {
@@ -812,13 +802,13 @@ export function CaveView({
                               className={`group relative h-[76px] p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                                 tok.slotBg
                               } ${
-                                maturity === 'past' ? 'border-[#d9536a]' : tok.slotBorder
+                                maturity === 'past' ? 'border-[#c93b52]' : tok.slotBorder
                               } ${
                                 isHighlighted
-                                  ? 'slot-highlighted border-[#e3c994] ring-2 ring-[#e3c994] z-20'
+                                  ? 'slot-highlighted border-cellar-gold ring-2 ring-cellar-gold z-20'
                                   : ''
                               } ${isDimmed ? 'opacity-25 saturate-50' : ''} ${
-                                isBeingMoved ? 'opacity-45 ring-2 ring-[#c9a86c]' : ''
+                                isBeingMoved ? 'opacity-45 ring-2 ring-cellar-gold' : ''
                               }`}
                             >
                               <div className="flex items-center justify-between gap-1 text-[10px]">
@@ -828,26 +818,26 @@ export function CaveView({
                                 </span>
                                 <div className="flex items-center gap-1">
                                   {maturity === 'past' && (
-                                    <span title="Passé son apogée" aria-label="Passé son apogée" className="text-[#ff9aaa] font-bold leading-none">
+                                    <span title="Passé son apogée" aria-label="Passé son apogée" className="text-[#a32037] dark:text-[#ff9aaa] font-bold leading-none">
                                       !
                                     </span>
                                   )}
                                   {maturity === 'to_drink' && (
-                                    <span title="À boire" aria-label="À boire" className="text-[#f0b260] leading-none">
+                                    <span title="À boire" aria-label="À boire" className="text-[#9a5b13] dark:text-[#f0b260] leading-none">
                                       ◆
                                     </span>
                                   )}
                                   {maturity === 'peak' && (
-                                    <span title="À point / Apogée" aria-label="À point / Apogée" className="text-[#e3c994] leading-none">
+                                    <span title="À point / Apogée" aria-label="À point / Apogée" className="text-cellar-gold leading-none">
                                       ◇
                                     </span>
                                   )}
-                                  <span className="font-mono tabular-nums text-[#f4efe8]/95">
+                                  <span className="font-mono tabular-nums text-cellar-text font-medium">
                                     {wine.millesime ?? 'NM'}
                                   </span>
                                 </div>
                               </div>
-                              <div className="text-[11px] font-medium leading-tight text-[#f4efe8] line-clamp-2">
+                              <div className="text-[11px] font-medium leading-tight text-cellar-text line-clamp-2">
                                 {wine.nom}
                               </div>
                             </button>
@@ -864,11 +854,11 @@ export function CaveView({
                             }`}
                             className={`group h-[76px] rounded-xl border border-dashed flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
                               isRelocatingMode
-                                ? 'border-[#c9a86c]/60 bg-[#211b14]/60 text-[#e3c994]'
-                                : 'border-white/[0.06] bg-white/[0.015] hover:bg-white/[0.04] hover:border-white/[0.16] text-[#8e8276] hover:text-[#c9a86c]'
+                                ? 'border-cellar-gold bg-amber-50/70 dark:bg-[#211b14]/60 text-cellar-gold'
+                                : 'border-cellar-border bg-cellar-bg/50 hover:bg-cellar-elevated hover:border-cellar-gold/55 text-cellar-muted hover:text-cellar-gold'
                             }`}
                           >
-                            <Plus className="w-4 h-4 opacity-40 group-hover:opacity-100 transition-opacity" aria-hidden="true" />
+                            <Plus className="w-4 h-4 opacity-50 group-hover:opacity-100 transition-opacity" aria-hidden="true" />
                           </button>
                         );
                       })}
@@ -878,7 +868,7 @@ export function CaveView({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#9a8d80] px-1">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-cellar-muted px-1">
               {WINE_COLORS.map((c) => {
                 const tok = WINE_COLOR_TOKENS[c];
                 return (
@@ -888,15 +878,15 @@ export function CaveView({
                   </span>
                 );
               })}
-              <span className="inline-flex items-center gap-1.5 pl-3 border-l border-white/[0.08]">
-                <span className="text-[#e3c994]" aria-hidden="true">◇</span>
+              <span className="inline-flex items-center gap-1.5 pl-3 border-l border-cellar-border">
+                <span className="text-cellar-gold" aria-hidden="true">◇</span>
                 <span>Apogée</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="text-[#f0b260]" aria-hidden="true">◆</span>
+                <span className="text-[#9a5b13] dark:text-[#f0b260]" aria-hidden="true">◆</span>
                 <span>À boire</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[#f094a3]">
+              <span className="inline-flex items-center gap-1.5 text-[#a32037] dark:text-[#f094a3]">
                 <span className="font-bold" aria-hidden="true">!</span>
                 <span>Passé</span>
               </span>
@@ -904,15 +894,15 @@ export function CaveView({
           </div>
         )
       ) : (
-        <div className="rounded-2xl border border-white/[0.07] bg-[#13110f] p-14 text-center space-y-3">
-          <p className="font-serif text-2xl text-[#f4efe8]">Aucun casier configuré</p>
-          <p className="text-sm text-[#a89c8f] max-w-md mx-auto">
+        <div className="rounded-2xl border border-cellar-border bg-cellar-surface p-14 text-center space-y-3">
+          <p className="font-serif text-2xl text-cellar-text">Aucun casier configuré</p>
+          <p className="text-sm text-cellar-secondary max-w-md mx-auto">
             Ajoutez un premier casier ou importez votre fichier Caves.csv depuis l’onglet Outils.
           </p>
           <button
             type="button"
             onClick={onOpenNewZone}
-            className="mt-2 min-h-[44px] px-5 rounded-full bg-[#7c2434] hover:bg-[#932c3f] text-sm font-medium text-[#f4efe8] cursor-pointer"
+            className="mt-2 min-h-[44px] px-5 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover text-sm font-medium text-[#fffaf5] cursor-pointer"
           >
             Créer un casier
           </button>

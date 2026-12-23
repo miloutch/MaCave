@@ -169,36 +169,36 @@ export function StatsView({
   const hasNonStandardFormats = stats.largeFormatCount > 0 || stats.halfFormatCount > 0;
   const comparableTone =
     stats.comparableDeltaValue > 0.005
-      ? 'text-[#8fd1a6]'
+      ? 'text-cellar-sage'
       : stats.comparableDeltaValue < -0.005
-        ? 'text-[#f094a3]'
-        : 'text-[#bdb2a5]';
+        ? 'text-[#a32037] dark:text-[#f094a3]'
+        : 'text-cellar-secondary';
 
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="pb-5 border-b border-white/[0.06]">
-        <h1 className="font-serif text-3xl md:text-[42px] font-medium text-[#f4efe8] tracking-tight leading-none">
+      <div className="pb-5 border-b border-cellar-border">
+        <h1 className="font-serif text-3xl md:text-[42px] font-medium text-cellar-text tracking-tight leading-none">
           Statistiques
         </h1>
-        <p className="text-sm text-[#9a8d80] mt-2">
+        <p className="text-sm text-cellar-muted mt-2">
           Vue d’ensemble de votre stock actif, valorisation, casiers, équilibre de garde et journal de dégustation.
         </p>
       </div>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-5 md:p-6 space-y-2">
-          <div className="text-xs text-[#9a8d80]">Bouteilles en stock</div>
-          <div className="font-serif text-3xl md:text-4xl font-medium text-[#f4efe8] lining-nums tabular-nums leading-none">
+        <div className="rounded-2xl border border-cellar-border bg-cellar-surface p-5 md:p-6 space-y-2 shadow-xs">
+          <div className="text-xs text-cellar-muted">Bouteilles en stock</div>
+          <div className="font-serif text-3xl md:text-4xl font-medium text-cellar-text lining-nums tabular-nums leading-none">
             {stats.totalBottles}
           </div>
-          <div className="text-xs text-[#c9a86c] pt-1 space-y-0.5">
+          <div className="text-xs text-cellar-gold pt-1 space-y-0.5">
             <div>
               {stats.unplacedCount > 0 ? `${stats.unplacedCount} à placer` : 'Toutes placées'}
             </div>
             {hasNonStandardFormats && (
-              <div className="text-[#9a8d80] font-mono tabular-nums">
+              <div className="text-cellar-muted font-mono tabular-nums">
                 éq. {stats.equivalent75clBottles} bt 75 cl
                 {stats.largeFormatCount > 0 ? ` · ${stats.largeFormatCount} grand format` : ''}
               </div>
@@ -206,27 +206,27 @@ export function StatsView({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-5 md:p-6 space-y-2">
-          <div className="text-xs text-[#9a8d80]">Références actives</div>
-          <div className="font-serif text-3xl md:text-4xl font-medium text-[#f4efe8] lining-nums tabular-nums leading-none">
+        <div className="rounded-2xl border border-cellar-border bg-cellar-surface p-5 md:p-6 space-y-2 shadow-xs">
+          <div className="text-xs text-cellar-muted">Références actives</div>
+          <div className="font-serif text-3xl md:text-4xl font-medium text-cellar-text lining-nums tabular-nums leading-none">
             {stats.activeReferences}
           </div>
-          <div className="text-xs text-[#c9a86c] pt-1">
+          <div className="text-xs text-cellar-gold pt-1">
             {cellar.zones.length} {cellar.zones.length > 1 ? 'casiers' : 'casier'}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-5 md:p-6 space-y-2">
-          <div className="text-xs text-[#9a8d80]">Valeur estimée</div>
-          <div className="font-serif text-3xl md:text-4xl font-medium text-[#f4efe8] lining-nums tabular-nums leading-none">
+        <div className="rounded-2xl border border-cellar-border bg-cellar-surface p-5 md:p-6 space-y-2 shadow-xs">
+          <div className="text-xs text-cellar-muted">Valeur estimée</div>
+          <div className="font-serif text-3xl md:text-4xl font-medium text-cellar-text lining-nums tabular-nums leading-none">
             {formatEuro(stats.totalEstimatedValue)}
           </div>
           <div className="text-xs pt-1 space-y-0.5">
-            <div className="text-[#c9a86c] tabular-nums">
+            <div className="text-cellar-gold tabular-nums">
               {stats.estimatedCoveragePct}% des réf. estimées
             </div>
             {stats.comparableRefCount > 0 ? (
-              <div className="text-[#9a8d80] font-mono tabular-nums">
+              <div className="text-cellar-muted font-mono tabular-nums">
                 <span className={comparableTone}>
                   {formatSignedEuro(stats.comparableDeltaValue)}
                   {stats.comparableDeltaPct !== null ? ` (${formatSignedPct(stats.comparableDeltaPct)})` : ''}
@@ -234,26 +234,26 @@ export function StatsView({
                 sur {stats.comparableRefCount} réf.
               </div>
             ) : stats.purchaseRefCount > 0 ? (
-              <div className="text-[#9a8d80] font-mono tabular-nums">
+              <div className="text-cellar-muted font-mono tabular-nums">
                 Achat : {formatEuro(stats.totalPurchaseValue)} ({stats.purchaseCoveragePct}%)
               </div>
             ) : null}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-5 md:p-6 space-y-2">
-          <div className="text-xs text-[#9a8d80]">À boire en {currentYear}</div>
-          <div className="font-serif text-3xl md:text-4xl font-medium text-[#f4efe8] lining-nums tabular-nums leading-none">
+        <div className="rounded-2xl border border-cellar-border bg-cellar-surface p-5 md:p-6 space-y-2 shadow-xs">
+          <div className="text-xs text-cellar-muted">À boire en {currentYear}</div>
+          <div className="font-serif text-3xl md:text-4xl font-medium text-cellar-text lining-nums tabular-nums leading-none">
             {stats.drinkThisYearCount}
           </div>
           <div className="text-xs pt-1 space-y-0.5">
-            <div className="text-[#c9a86c]">{stats.atPeakCount} à apogée</div>
+            <div className="text-cellar-gold">{stats.atPeakCount} à apogée</div>
             {stats.pastCount > 0 &&
               (onFilterByMaturity ? (
                 <button
                   type="button"
                   onClick={() => onFilterByMaturity('past')}
-                  className="inline-flex items-center gap-1 text-[#f094a3] hover:text-[#f8b7c2] underline underline-offset-2 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[#a32037] dark:text-[#f094a3] hover:opacity-80 underline underline-offset-2 cursor-pointer"
                 >
                   <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>
@@ -261,7 +261,7 @@ export function StatsView({
                   </span>
                 </button>
               ) : (
-                <div className="inline-flex items-center gap-1 text-[#f094a3]">
+                <div className="inline-flex items-center gap-1 text-[#a32037] dark:text-[#f094a3]">
                   <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>
                     {stats.pastCount} passée{stats.pastCount > 1 ? 's' : ''} d’apogée
@@ -274,13 +274,13 @@ export function StatsView({
 
       {/* Valorisation vs Prix d'achat (apples-to-apples comparison) */}
       {priceComparisons.length > 0 && (
-        <section className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-5">
+        <section className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-5 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div>
-              <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
+              <h2 className="font-serif text-2xl font-medium text-cellar-text">
                 Valorisation vs prix d’achat
               </h2>
-              <p className="text-xs text-[#9a8d80] mt-1 tabular-nums">
+              <p className="text-xs text-cellar-muted mt-1 tabular-nums">
                 Comparaison à périmètre constant sur les {stats.comparableRefCount} référence{stats.comparableRefCount > 1 ? 's' : ''} ({stats.comparableBottleCount} bouteille{stats.comparableBottleCount > 1 ? 's' : ''}) disposant à la fois d’un prix d’achat et d’une estimation actuelle.
               </p>
             </div>
@@ -288,7 +288,7 @@ export function StatsView({
             <div
               role="group"
               aria-label="Trier la comparaison des prix"
-              className="flex items-center gap-1 p-1 rounded-full bg-[#0b0a09] border border-white/[0.08] self-start sm:self-auto"
+              className="flex items-center gap-1 p-1 rounded-full bg-cellar-elevated border border-cellar-border self-start sm:self-auto"
             >
               {(
                 [
@@ -304,8 +304,8 @@ export function StatsView({
                   aria-pressed={compSort === opt.id}
                   className={`min-h-[32px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     compSort === opt.id
-                      ? 'bg-[#26201a] text-[#e3c994]'
-                      : 'text-[#9a8d80] hover:text-[#f4efe8]'
+                      ? 'bg-cellar-surface text-cellar-gold shadow-xs'
+                      : 'text-cellar-muted hover:text-cellar-text'
                   }`}
                 >
                   {opt.label}
@@ -315,13 +315,13 @@ export function StatsView({
           </div>
 
           {onRunBatchPrices && (
-            <div className="rounded-xl border border-[#c9a86c]/25 bg-[#17130f] p-4 space-y-3">
+            <div className="rounded-xl border border-[#b5893a]/30 dark:border-[#dfb976]/25 bg-amber-50/75 dark:bg-[#17130f] p-4 space-y-3">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <div className="text-xs text-[#e6dfd5]">
+                  <div className="text-xs text-cellar-secondary">
                     Actualisation des cours chez les cavistes français (Millésima, Comptoir des Millésimes, Château.net, cavistes spécialisés).
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#9a8d80]">
+                  <div className="flex items-center gap-1.5 text-[11px] text-cellar-muted">
                     <span>Périmètre :</span>
                     <button
                       type="button"
@@ -330,8 +330,8 @@ export function StatsView({
                       aria-pressed={onlyWithPurchasePrice}
                       className={`px-2 py-0.5 rounded-full transition-colors cursor-pointer disabled:cursor-not-allowed ${
                         onlyWithPurchasePrice
-                          ? 'bg-[#26201a] text-[#e3c994]'
-                          : 'text-[#9a8d80] hover:text-[#f4efe8]'
+                          ? 'bg-cellar-surface text-cellar-gold border border-cellar-border'
+                          : 'text-cellar-muted hover:text-cellar-text'
                       }`}
                     >
                       Réf. avec prix d’achat
@@ -343,8 +343,8 @@ export function StatsView({
                       aria-pressed={!onlyWithPurchasePrice}
                       className={`px-2 py-0.5 rounded-full transition-colors cursor-pointer disabled:cursor-not-allowed ${
                         !onlyWithPurchasePrice
-                          ? 'bg-[#26201a] text-[#e3c994]'
-                          : 'text-[#9a8d80] hover:text-[#f4efe8]'
+                          ? 'bg-cellar-surface text-cellar-gold border border-cellar-border'
+                          : 'text-cellar-muted hover:text-cellar-text'
                       }`}
                     >
                       Toutes
@@ -357,7 +357,7 @@ export function StatsView({
                     <button
                       type="button"
                       onClick={onCancelBatchPrices}
-                      className="min-h-[38px] px-4 rounded-full border border-white/[0.15] bg-white/[0.04] hover:bg-white/[0.08] text-xs font-medium text-[#f4efe8] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="min-h-[38px] px-4 rounded-full border border-cellar-border bg-cellar-surface hover:bg-cellar-hover text-xs font-medium text-cellar-text inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Arrêter</span>
@@ -367,7 +367,7 @@ export function StatsView({
                     type="button"
                     disabled={priceBatchRunning}
                     onClick={() => onRunBatchPrices(onlyWithPurchasePrice)}
-                    className="min-h-[38px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] disabled:opacity-65 disabled:cursor-wait text-xs font-semibold text-[#14110e] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[38px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] disabled:opacity-65 disabled:cursor-wait text-xs font-semibold text-[#17130d] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
                   >
                     <RefreshCw
                       className={`w-3.5 h-3.5 ${priceBatchRunning ? 'animate-spin' : ''}`}
@@ -384,15 +384,15 @@ export function StatsView({
 
               {priceBatchRunning && priceBatchProgress && (
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#bdb2a5]">
+                  <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-cellar-secondary">
                     <span>Analyse des offres cavistes…</span>
                     <span>
                       {priceBatchProgress.done} / {priceBatchProgress.total}
                     </span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-[#241f1c] overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-cellar-elevated overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#c9a86c] transition-all duration-300"
+                      className="h-full rounded-full bg-[#b5893a] dark:bg-[#dfb976] transition-all duration-300"
                       style={{
                         width: `${
                           priceBatchProgress.total > 0
@@ -409,30 +409,30 @@ export function StatsView({
 
           {/* Comparable totals bar */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl border border-white/[0.06] bg-[#0d0b0a] p-4 space-y-1">
-              <div className="text-[11px] text-[#9a8d80]">Prix d’achat (réf. comparées)</div>
-              <div className="font-serif text-2xl font-medium text-[#f4efe8] lining-nums tabular-nums">
+            <div className="rounded-xl border border-cellar-border-soft bg-cellar-elevated/65 p-4 space-y-1">
+              <div className="text-[11px] text-cellar-muted">Prix d’achat (réf. comparées)</div>
+              <div className="font-serif text-2xl font-medium text-cellar-text lining-nums tabular-nums">
                 {formatEuro(stats.comparablePurchaseValue)}
               </div>
               {stats.purchaseRefCount > stats.comparableRefCount && (
-                <div className="text-[11px] text-[#9a8d80] tabular-nums">
+                <div className="text-[11px] text-cellar-muted tabular-nums">
                   Total connu : {formatEuro(stats.totalPurchaseValue)} ({stats.purchaseRefCount} réf.)
                 </div>
               )}
             </div>
 
-            <div className="rounded-xl border border-white/[0.06] bg-[#0d0b0a] p-4 space-y-1">
-              <div className="text-[11px] text-[#9a8d80]">Estimation actuelle (réf. comparées)</div>
-              <div className="font-serif text-2xl font-medium text-[#f4efe8] lining-nums tabular-nums">
+            <div className="rounded-xl border border-cellar-border-soft bg-cellar-elevated/65 p-4 space-y-1">
+              <div className="text-[11px] text-cellar-muted">Estimation actuelle (réf. comparées)</div>
+              <div className="font-serif text-2xl font-medium text-cellar-text lining-nums tabular-nums">
                 {formatEuro(stats.comparableEstimatedValue)}
               </div>
-              <div className="text-[11px] text-[#9a8d80] tabular-nums">
+              <div className="text-[11px] text-cellar-muted tabular-nums">
                 {stats.comparableBottleCount} bouteille{stats.comparableBottleCount > 1 ? 's' : ''} comparée{stats.comparableBottleCount > 1 ? 's' : ''}
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/[0.06] bg-[#0d0b0a] p-4 space-y-1">
-              <div className="text-[11px] text-[#9a8d80]">Écart global de la cave</div>
+            <div className="rounded-xl border border-cellar-border-soft bg-cellar-elevated/65 p-4 space-y-1">
+              <div className="text-[11px] text-cellar-muted">Écart global de la cave</div>
               <div className={`font-serif text-2xl font-medium lining-nums tabular-nums ${comparableTone}`}>
                 {stats.comparableRefCount > 0 ? formatSignedEuro(stats.comparableDeltaValue) : '—'}
               </div>
@@ -448,7 +448,7 @@ export function StatsView({
           <div className="overflow-x-auto -mx-2 px-2">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-white/[0.06] text-[#9a8d80]">
+                <tr className="border-b border-cellar-border text-cellar-muted">
                   <th className="py-2.5 pr-3 font-medium">Vin</th>
                   <th className="py-2.5 px-2 font-medium text-right whitespace-nowrap">Stock</th>
                   <th className="py-2.5 px-2 font-medium text-right whitespace-nowrap">Achat</th>
@@ -457,18 +457,18 @@ export function StatsView({
                   <th className="py-2.5 pl-2 font-medium text-right whitespace-nowrap">Écart stock</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.05]">
+              <tbody className="divide-y divide-cellar-border-soft">
                 {visibleComparisons.map((entry) => {
                   const tone =
                     entry.deltaUnit === null
-                      ? 'text-[#9a8d80]'
+                      ? 'text-cellar-muted'
                       : entry.deltaUnit > 0.005
-                        ? 'text-[#8fd1a6]'
+                        ? 'text-cellar-sage'
                         : entry.deltaUnit < -0.005
-                          ? 'text-[#f094a3]'
-                          : 'text-[#bdb2a5]';
+                          ? 'text-[#a32037] dark:text-[#f094a3]'
+                          : 'text-cellar-secondary';
                   return (
-                    <tr key={entry.wine.idVin} className="hover:bg-white/[0.025] transition-colors">
+                    <tr key={entry.wine.idVin} className="hover:bg-cellar-elevated/45 transition-colors">
                       <td className="py-2.5 pr-3">
                         {onSelectWine ? (
                           <button
@@ -476,40 +476,40 @@ export function StatsView({
                             onClick={() => onSelectWine(entry.wine)}
                             className="text-left group cursor-pointer"
                           >
-                            <div className="text-[#f4efe8] group-hover:text-[#e3c994] transition-colors font-medium">
+                            <div className="text-cellar-text group-hover:text-cellar-gold transition-colors font-medium">
                               {entry.wine.nom}
                               {entry.wine.millesime && (
-                                <span className="font-mono text-[#c9a86c] ml-1.5 tabular-nums">
+                                <span className="font-mono text-cellar-gold ml-1.5 tabular-nums">
                                   {entry.wine.millesime}
                                 </span>
                               )}
                             </div>
                           </button>
                         ) : (
-                          <div className="text-[#f4efe8] font-medium">
+                          <div className="text-cellar-text font-medium">
                             {entry.wine.nom}
                             {entry.wine.millesime && (
-                              <span className="font-mono text-[#c9a86c] ml-1.5 tabular-nums">
+                              <span className="font-mono text-cellar-gold ml-1.5 tabular-nums">
                                 {entry.wine.millesime}
                               </span>
                             )}
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#bdb2a5] whitespace-nowrap">
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-cellar-secondary whitespace-nowrap">
                         {entry.wine.stock}
                       </td>
-                      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#bdb2a5] whitespace-nowrap">
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-cellar-secondary whitespace-nowrap">
                         {formatEuro(entry.prixAchat)}
                       </td>
-                      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#f4efe8] whitespace-nowrap">
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-cellar-text whitespace-nowrap">
                         <div>{entry.estimation !== null ? formatEuro(entry.estimation) : '—'}</div>
                         {entry.wine.estimationSourceUrl && (
                           <a
                             href={entry.wine.estimationSourceUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="font-sans text-[10px] text-[#c9a86c] hover:text-[#f4efe8] inline-flex items-center justify-end gap-0.5 max-w-[140px]"
+                            className="font-sans text-[10px] text-cellar-gold hover:text-cellar-text inline-flex items-center justify-end gap-0.5 max-w-[140px]"
                             title={entry.wine.estimationSourceLabel || 'Voir la source'}
                           >
                             <span className="truncate">
@@ -551,7 +551,7 @@ export function StatsView({
               <button
                 type="button"
                 onClick={() => setCompVisibleCount((prev) => prev + PAGE_SIZE)}
-                className="min-h-[38px] px-5 rounded-full border border-white/[0.1] bg-white/[0.03] hover:border-[#c9a86c]/55 text-xs font-medium text-[#e3c994] transition-colors cursor-pointer"
+                className="min-h-[38px] px-5 rounded-full border border-cellar-border bg-cellar-elevated/60 hover:border-cellar-gold/55 text-xs font-medium text-cellar-gold transition-colors cursor-pointer"
               >
                 Voir plus ({remainingComparisons} restante{remainingComparisons > 1 ? 's' : ''})
               </button>
@@ -571,8 +571,8 @@ export function StatsView({
       {/* Charts 2x2 grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* 1. By color */}
-        <section className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-5">
-          <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
+        <section className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-5 shadow-xs">
+          <h2 className="font-serif text-2xl font-medium text-cellar-text">
             Répartition par couleur
           </h2>
           <PieChart
@@ -590,8 +590,8 @@ export function StatsView({
         </section>
 
         {/* 2. By maturity / apogée window */}
-        <section className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-5">
-          <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
+        <section className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-5 shadow-xs">
+          <h2 className="font-serif text-2xl font-medium text-cellar-text">
             Fenêtre d’apogée
           </h2>
           <div className="space-y-3.5">
@@ -599,12 +599,12 @@ export function StatsView({
               const rowContent = (
                 <>
                   <div className="flex items-center justify-between text-xs">
-                    <span className={m.status === 'past' && m.bottles > 0 ? 'text-[#f094a3] font-medium' : 'text-[#f4efe8]'}>
+                    <span className={m.status === 'past' && m.bottles > 0 ? 'text-[#a32037] dark:text-[#f094a3] font-medium' : 'text-cellar-text'}>
                       {m.label}
                     </span>
-                    <span className="font-mono tabular-nums text-[#bdb2a5]">{m.bottles} bt</span>
+                    <span className="font-mono tabular-nums text-cellar-secondary">{m.bottles} bt</span>
                   </div>
-                  <div className="h-2.5 rounded-full bg-[#241f1c] overflow-hidden">
+                  <div className="h-2.5 rounded-full bg-cellar-elevated overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all"
                       style={{
@@ -638,23 +638,23 @@ export function StatsView({
         </section>
 
         {/* 3. By region */}
-        <section className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-5">
-          <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
+        <section className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-5 shadow-xs">
+          <h2 className="font-serif text-2xl font-medium text-cellar-text">
             Par région
           </h2>
           {stats.byRegion.length === 0 ? (
-            <p className="text-sm text-[#9a8d80]">Aucune donnée région.</p>
+            <p className="text-sm text-cellar-muted">Aucune donnée région.</p>
           ) : (
             <div className="space-y-3">
               {stats.byRegion.map((r) => (
                 <div key={r.label} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#f4efe8]">{r.label}</span>
-                    <span className="font-mono tabular-nums text-[#bdb2a5]">{r.bottles} bt</span>
+                    <span className="text-cellar-text">{r.label}</span>
+                    <span className="font-mono tabular-nums text-cellar-secondary">{r.bottles} bt</span>
                   </div>
-                  <div className="h-2 rounded-full bg-[#241f1c] overflow-hidden">
+                  <div className="h-2 rounded-full bg-cellar-elevated overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#7d2233]"
+                      className="h-full rounded-full bg-[#8b2635] dark:bg-[#9e2a3b]"
                       style={{ width: `${(r.bottles / maxRegion) * 100}%` }}
                     />
                   </div>
@@ -665,12 +665,12 @@ export function StatsView({
         </section>
 
         {/* 4. By vintage */}
-        <section className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-5">
-          <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
+        <section className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-5 shadow-xs">
+          <h2 className="font-serif text-2xl font-medium text-cellar-text">
             Par millésime
           </h2>
           {stats.byVintage.length === 0 ? (
-            <p className="text-sm text-[#9a8d80]">Aucun millésime enregistré.</p>
+            <p className="text-sm text-cellar-muted">Aucun millésime enregistré.</p>
           ) : (
             <div className="flex items-end gap-2 h-44 pt-4 overflow-x-auto pb-1">
               {stats.byVintage.map((v) => {
@@ -680,17 +680,17 @@ export function StatsView({
                     key={v.label}
                     className="flex-1 min-w-[34px] h-full flex flex-col items-center justify-end gap-1.5"
                   >
-                    <span className="font-mono tabular-nums text-[10px] text-[#bdb2a5]">
+                    <span className="font-mono tabular-nums text-[10px] text-cellar-secondary">
                       {v.bottles}
                     </span>
                     <div className="w-full max-w-[32px] flex-1 flex items-end">
                       <div
-                        className="w-full rounded-t bg-[#c8a56a]/85 hover:bg-[#e0c38e] transition-colors"
+                        className="w-full rounded-t bg-[#b5893a]/85 dark:bg-[#dfb976]/85 hover:bg-[#8c6621] dark:hover:bg-[#ebd09b] transition-colors"
                         style={{ height: `${heightPct}%` }}
                         title={`${v.label} : ${v.bottles} bouteille(s)`}
                       />
                     </div>
-                    <span className="font-mono tabular-nums text-[10px] text-[#9a8d80]">
+                    <span className="font-mono tabular-nums text-[10px] text-cellar-muted">
                       {v.label}
                     </span>
                   </div>
@@ -701,14 +701,14 @@ export function StatsView({
         </section>
       </div>
 
-      {/* Tasting Journal (formerly simple consumed archive) */}
-      <section className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-5">
+      {/* Tasting Journal */}
+      <section className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-5 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
+            <h2 className="font-serif text-2xl font-medium text-cellar-text">
               Journal de dégustation
             </h2>
-            <p className="text-xs text-[#9a8d80] mt-0.5 tabular-nums">
+            <p className="text-xs text-cellar-muted mt-0.5 tabular-nums">
               {cellar.consumed.length} {cellar.consumed.length > 1 ? 'bouteilles dégustées' : 'bouteille dégustée'}
             </p>
           </div>
@@ -717,7 +717,7 @@ export function StatsView({
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search
-                  className="w-3.5 h-3.5 text-[#9a8d80] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-3.5 h-3.5 text-cellar-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -729,13 +729,13 @@ export function StatsView({
                   }}
                   placeholder="Rechercher un vin ou une note…"
                   aria-label="Rechercher dans le journal de dégustation"
-                  className="min-h-[38px] pl-8 pr-3 rounded-full bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none text-xs text-[#f4efe8] placeholder:text-[#8e8276] w-56 sm:w-60"
+                  className="min-h-[38px] pl-8 pr-3 rounded-full bg-cellar-input border border-cellar-border focus:border-cellar-gold/70 focus:outline-none text-xs text-cellar-text placeholder:text-cellar-muted w-56 sm:w-60"
                 />
               </div>
               <div
                 role="group"
                 aria-label="Trier le journal"
-                className="flex items-center gap-1 p-1 rounded-full bg-[#0b0a09] border border-white/[0.08]"
+                className="flex items-center gap-1 p-1 rounded-full bg-cellar-elevated border border-cellar-border"
               >
                 <button
                   type="button"
@@ -743,8 +743,8 @@ export function StatsView({
                   aria-pressed={journalSort === 'recent'}
                   className={`min-h-[32px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     journalSort === 'recent'
-                      ? 'bg-[#26201a] text-[#e3c994]'
-                      : 'text-[#9a8d80] hover:text-[#f4efe8]'
+                      ? 'bg-cellar-surface text-cellar-gold shadow-xs'
+                      : 'text-cellar-muted hover:text-cellar-text'
                   }`}
                 >
                   Plus récentes
@@ -755,8 +755,8 @@ export function StatsView({
                   aria-pressed={journalSort === 'score'}
                   className={`min-h-[32px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     journalSort === 'score'
-                      ? 'bg-[#26201a] text-[#e3c994]'
-                      : 'text-[#9a8d80] hover:text-[#f4efe8]'
+                      ? 'bg-cellar-surface text-cellar-gold shadow-xs'
+                      : 'text-cellar-muted hover:text-cellar-text'
                   }`}
                 >
                   Meilleures notes
@@ -767,16 +767,16 @@ export function StatsView({
         </div>
 
         {cellar.consumed.length === 0 ? (
-          <p className="text-sm text-[#9a8d80]">
+          <p className="text-sm text-cellar-muted">
             Lorsque vous sortez une bouteille (-1), elle apparaît ici avec sa date, sa note de dégustation et la possibilité de la remettre en cave.
           </p>
         ) : filteredConsumed.length === 0 ? (
-          <p className="text-sm text-[#9a8d80]">
+          <p className="text-sm text-cellar-muted">
             Aucune dégustation ne correspond à « {journalQuery} ».
           </p>
         ) : (
           <div className="space-y-4">
-            <div className="divide-y divide-white/[0.05] text-sm">
+            <div className="divide-y divide-cellar-border-soft text-sm">
               {visibleConsumed.map((entry) => {
                 const isEditing = editingEntryId === entry.id;
                 return (
@@ -784,32 +784,32 @@ export function StatsView({
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[#f4efe8] font-medium">{entry.nomDuVin}</span>
+                          <span className="text-cellar-text font-medium">{entry.nomDuVin}</span>
                           {entry.millesime && (
-                            <span className="font-mono tabular-nums text-xs text-[#c8a56a]">
+                            <span className="font-mono tabular-nums text-xs text-cellar-gold">
                               {entry.millesime}
                             </span>
                           )}
                           {typeof entry.noteDegustationScore === 'number' && !isEditing && (
-                            <span className="font-mono tabular-nums text-xs font-semibold text-[#e3c994] px-2 py-0.5 rounded-full bg-[#241c13] border border-[#c9a86c]/35">
+                            <span className="font-mono tabular-nums text-xs font-semibold text-cellar-gold px-2 py-0.5 rounded-full bg-cellar-elevated border border-cellar-gold/35">
                               {entry.noteDegustationScore}/20
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-[#9a8d80]">
+                        <div className="text-xs text-cellar-muted">
                           {[entry.couleur, entry.appellation || entry.region, entry.emplacement]
                             .filter(Boolean)
                             .join(' · ')}
                         </div>
                         {!isEditing && entry.noteDegustation && (
-                          <p className="text-xs text-[#d4cabd] italic leading-relaxed pt-0.5">
+                          <p className="text-xs text-cellar-secondary italic leading-relaxed pt-0.5">
                             « {entry.noteDegustation} »
                           </p>
                         )}
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                        <span className="text-xs font-mono tabular-nums text-[#bdb2a5] mr-1">
+                        <span className="text-xs font-mono tabular-nums text-cellar-muted mr-1">
                           {formatShortDate(entry.dateConsommation)}
                         </span>
                         {!isEditing && (
@@ -820,7 +820,7 @@ export function StatsView({
                                 startEdit(entry.id, entry.noteDegustation, entry.noteDegustationScore)
                               }
                               aria-label={`Modifier la note de ${entry.nomDuVin}`}
-                              className="min-h-[38px] px-3 rounded-full border border-white/[0.1] bg-white/[0.03] hover:border-[#c9a86c]/55 text-xs text-[#d4cabd] hover:text-[#f4efe8] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                              className="min-h-[38px] px-3 rounded-full border border-cellar-border bg-cellar-elevated/60 hover:border-cellar-gold/55 text-xs text-cellar-secondary hover:text-cellar-text inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>{entry.noteDegustation || typeof entry.noteDegustationScore === 'number' ? 'Modifier' : 'Noter'}</span>
@@ -828,7 +828,7 @@ export function StatsView({
                             <button
                               type="button"
                               onClick={() => onRestoreConsumed(entry.id)}
-                              className="min-h-[38px] px-3 rounded-full border border-[#c9a86c]/35 bg-[#1b1611] hover:bg-[#261e16] text-xs font-medium text-[#e3c994] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                              className="min-h-[38px] px-3 rounded-full border border-cellar-gold/35 bg-cellar-elevated hover:bg-cellar-hover text-xs font-medium text-cellar-gold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                             >
                               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Remettre en cave</span>
@@ -839,12 +839,12 @@ export function StatsView({
                     </div>
 
                     {isEditing && (
-                      <div className="rounded-xl border border-[#c9a86c]/30 bg-[#0d0b0a] p-3.5 space-y-3">
+                      <div className="rounded-xl border border-cellar-gold/35 bg-cellar-elevated/65 p-3.5 space-y-3">
                         <div className="grid grid-cols-1 sm:grid-cols-[120px_minmax(0,1fr)] gap-3">
                           <div>
                             <label
                               htmlFor={`edit-score-${entry.id}`}
-                              className="block text-[11px] text-[#9a8d80] mb-1"
+                              className="block text-[11px] text-cellar-muted mb-1"
                             >
                               Note (/20)
                             </label>
@@ -857,13 +857,13 @@ export function StatsView({
                               value={editScore}
                               onChange={(e) => setEditScore(e.target.value)}
                               placeholder="Ex : 17"
-                              className="w-full min-h-[40px] rounded-lg bg-[#161310] border border-white/[0.1] focus:border-[#c9a86c]/70 focus:outline-none px-3 text-sm font-mono tabular-nums text-[#f4efe8] placeholder:text-[#8e8276]"
+                              className="w-full min-h-[40px] rounded-lg bg-cellar-input border border-cellar-border focus:border-cellar-gold/70 focus:outline-none px-3 text-sm font-mono tabular-nums text-cellar-text placeholder:text-cellar-muted"
                             />
                           </div>
                           <div>
                             <label
                               htmlFor={`edit-note-${entry.id}`}
-                              className="block text-[11px] text-[#9a8d80] mb-1"
+                              className="block text-[11px] text-cellar-muted mb-1"
                             >
                               Note de dégustation / occasion
                             </label>
@@ -873,7 +873,7 @@ export function StatsView({
                               value={editNote}
                               onChange={(e) => setEditNote(e.target.value)}
                               placeholder="Arômes, accords, convives…"
-                              className="w-full min-h-[40px] rounded-lg bg-[#161310] border border-white/[0.1] focus:border-[#c9a86c]/70 focus:outline-none px-3 text-sm text-[#f4efe8] placeholder:text-[#8e8276]"
+                              className="w-full min-h-[40px] rounded-lg bg-cellar-input border border-cellar-border focus:border-cellar-gold/70 focus:outline-none px-3 text-sm text-cellar-text placeholder:text-cellar-muted"
                             />
                           </div>
                         </div>
@@ -881,7 +881,7 @@ export function StatsView({
                           <button
                             type="button"
                             onClick={cancelEdit}
-                            className="min-h-[38px] px-3.5 rounded-full text-xs text-[#bdb2a5] hover:text-[#f4efe8] inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[38px] px-3.5 rounded-full text-xs text-cellar-secondary hover:text-cellar-text inline-flex items-center gap-1 cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Annuler</span>
@@ -889,7 +889,7 @@ export function StatsView({
                           <button
                             type="button"
                             onClick={() => saveEdit(entry.id)}
-                            className="min-h-[38px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] text-xs font-semibold text-[#14110e] inline-flex items-center gap-1.5 cursor-pointer"
+                            className="min-h-[38px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] text-xs font-semibold text-[#17130d] inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Enregistrer</span>
@@ -907,7 +907,7 @@ export function StatsView({
                 <button
                   type="button"
                   onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-                  className="min-h-[40px] px-5 rounded-full border border-white/[0.1] bg-white/[0.03] hover:border-[#c9a86c]/55 text-xs font-medium text-[#e3c994] transition-colors cursor-pointer"
+                  className="min-h-[40px] px-5 rounded-full border border-cellar-border bg-cellar-elevated/60 hover:border-cellar-gold/55 text-xs font-medium text-cellar-gold transition-colors cursor-pointer"
                 >
                   Voir plus ({remainingConsumed} restante{remainingConsumed > 1 ? 's' : ''})
                 </button>

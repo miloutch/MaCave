@@ -262,7 +262,7 @@ export function ToolsView({
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="relative rounded-2xl overflow-hidden border border-white/[0.06] min-h-[150px] flex items-end bg-[#12100e]">
+      <div className="relative rounded-2xl overflow-hidden border border-cellar-border min-h-[150px] flex items-end bg-[#0d0f12] shadow-sm">
         <img
           src={RACK_IMG}
           alt="Bouteilles anciennes alignées dans un casier en bois sombre"
@@ -271,33 +271,33 @@ export function ToolsView({
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#0b0a09]/95 via-[#0b0a09]/80 to-[#0b0a09]/40"
+          className="absolute inset-0 bg-gradient-to-r from-[#0d0f12]/92 via-[#0d0f12]/78 to-[#0d0f12]/38"
         />
         <div className="relative z-10 p-6 md:p-7 space-y-1">
-          <h1 className="font-serif text-3xl md:text-[42px] font-medium text-[#f4efe8] leading-tight">
+          <h1 className="font-serif text-3xl md:text-[42px] font-medium text-[#f5f6f8] leading-tight">
             Outils & données
           </h1>
-          <p className="text-sm text-[#d4cabd]">
+          <p className="text-sm text-[#d8dce3]">
             Sauvegarde locale sur votre appareil, import/export de fichiers et enrichissement de vos fiches.
           </p>
         </div>
       </div>
 
       {/* 1. PLOC Native Importer */}
-      <section className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-5">
+      <section className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-5 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
+            <h2 className="font-serif text-2xl font-medium text-cellar-text">
               Import / Export compatible PLOC
             </h2>
-            <p className="text-xs text-[#bdb2a5] mt-1">
+            <p className="text-xs text-cellar-secondary mt-1">
               Détection automatique du séparateur (, ; ou tab), de l’encodage et liaison des vins avec leurs domaines.
             </p>
           </div>
           <button
             type="button"
             onClick={handleDownloadSamples}
-            className="text-xs text-[#c8a56a] hover:text-[#e0c38e] underline self-start sm:self-auto whitespace-nowrap cursor-pointer"
+            className="text-xs text-cellar-gold hover:text-cellar-gold-soft underline self-start sm:self-auto whitespace-nowrap cursor-pointer"
           >
             Télécharger 3 CSV d’exemple
           </button>
@@ -310,10 +310,10 @@ export function ToolsView({
             e.preventDefault();
             handleReadCsvFiles(e.dataTransfer.files);
           }}
-          className="rounded-2xl border border-dashed border-white/[0.12] bg-[#0b0a09] p-6 text-center space-y-3"
+          className="rounded-2xl border border-dashed border-cellar-border bg-cellar-elevated/45 p-6 text-center space-y-3"
         >
-          <Upload className="w-6 h-6 text-[#c9a86c] mx-auto" aria-hidden="true" />
-          <div className="text-sm text-[#f4efe8]">
+          <Upload className="w-6 h-6 text-cellar-gold mx-auto" aria-hidden="true" />
+          <div className="text-sm text-cellar-text">
             Déposez vos fichiers <strong className="font-medium">Vins (2).csv</strong>,{' '}
             <strong className="font-medium">Caves.csv</strong> et{' '}
             <strong className="font-medium">Producteurs.csv</strong>
@@ -321,7 +321,7 @@ export function ToolsView({
           <button
             type="button"
             onClick={() => multiInputRef.current?.click()}
-            className="min-h-[40px] px-5 rounded-full border border-white/[0.1] bg-white/[0.04] hover:bg-white/[0.08] text-xs font-medium text-[#f4efe8] transition-colors cursor-pointer"
+            className="min-h-[40px] px-5 rounded-full border border-cellar-border bg-cellar-surface hover:bg-cellar-hover text-xs font-medium text-cellar-text transition-colors cursor-pointer"
           >
             Choisir 1 à 3 fichiers CSV
           </button>
@@ -345,17 +345,17 @@ export function ToolsView({
               key={s.key}
               className={`rounded-lg border p-3.5 text-xs ${
                 s.file
-                  ? 'border-[#c8a56a]/60 bg-[#201b15]'
-                  : 'border-[#2a2420] bg-[#141211]'
+                  ? 'border-[#b5893a]/55 dark:border-[#dfb976]/55 bg-amber-50/75 dark:bg-[#201b15]'
+                  : 'border-cellar-border bg-cellar-elevated/60'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-[#f4efe8]">{s.title}</span>
-                {s.file && <Check className="w-3.5 h-3.5 text-[#c8a56a]" aria-hidden="true" />}
+                <span className="font-medium text-cellar-text">{s.title}</span>
+                {s.file && <Check className="w-3.5 h-3.5 text-cellar-gold" aria-hidden="true" />}
               </div>
-              <div className="text-[#9a8d80] mt-1">
+              <div className="text-cellar-muted mt-1">
                 {s.file ? (
-                  <span className="text-[#e0c38e] tabular-nums">
+                  <span className="text-cellar-gold tabular-nums">
                     {s.file.name} · {s.file.rows} lignes · {s.file.encoding}
                   </span>
                 ) : (
@@ -367,8 +367,8 @@ export function ToolsView({
         </div>
 
         {/* Mode selector + Import button */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-[#241f1c]">
-          <div className="flex flex-wrap items-center gap-4 text-xs text-[#f4efe8]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-cellar-border-soft">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-cellar-text">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="radio"
@@ -376,7 +376,7 @@ export function ToolsView({
                 value="merge"
                 checked={importMode === 'merge'}
                 onChange={() => setImportMode('merge')}
-                className="accent-[#c8a56a]"
+                className="accent-[#8b2635] dark:accent-[#dfb976]"
               />
               <span>Fusionner / Mettre à jour</span>
             </label>
@@ -387,7 +387,7 @@ export function ToolsView({
                 value="replace"
                 checked={importMode === 'replace'}
                 onChange={() => setImportMode('replace')}
-                className="accent-[#c8a56a]"
+                className="accent-[#8b2635] dark:accent-[#dfb976]"
               />
               <span>Remplacer la cave actuelle</span>
             </label>
@@ -397,14 +397,14 @@ export function ToolsView({
             type="button"
             disabled={!vinsFile && !cavesFile && !producteursFile}
             onClick={handleRunImport}
-            className="min-h-[42px] px-6 rounded-full bg-[#7c2434] hover:bg-[#932c3f] disabled:opacity-40 disabled:cursor-not-allowed text-sm font-medium text-[#f4efe8] transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[42px] px-6 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover disabled:opacity-40 disabled:cursor-not-allowed text-sm font-medium text-[#fffaf5] transition-colors cursor-pointer whitespace-nowrap shadow-xs"
           >
             Lancer l’import PLOC
           </button>
         </div>
 
         {importError && (
-          <div className="flex items-start gap-2 text-xs text-[#f29aa7] bg-[#2a1518] border border-[#702a36] rounded-lg p-3">
+          <div className="flex items-start gap-2 text-xs text-[#8b2635] dark:text-[#f29aa7] bg-rose-50 dark:bg-[#2a1518] border border-rose-200 dark:border-[#702a36] rounded-lg p-3">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{importError}</span>
           </div>
@@ -413,36 +413,36 @@ export function ToolsView({
         {summary && (
           <div
             role="status"
-            className="rounded-lg border border-[#c8a56a]/45 bg-[#1b1713] p-4 space-y-2 text-sm"
+            className="rounded-lg border border-cellar-gold/45 bg-cellar-elevated/65 p-4 space-y-2 text-sm"
           >
-            <div className="font-medium text-[#e0c38e]">Récapitulatif de l’import ({summary.mode === 'replace' ? 'Remplacement' : 'Fusion'})</div>
+            <div className="font-medium text-cellar-gold">Récapitulatif de l’import ({summary.mode === 'replace' ? 'Remplacement' : 'Fusion'})</div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs tabular-nums">
               <div>
-                <div className="text-[#9a8d80]">Zones créées</div>
-                <div className="font-mono text-lg text-[#f4efe8]">{summary.zonesCreated}</div>
+                <div className="text-cellar-muted">Zones créées</div>
+                <div className="font-mono text-lg text-cellar-text">{summary.zonesCreated}</div>
               </div>
               <div>
-                <div className="text-[#9a8d80]">Références</div>
-                <div className="font-mono text-lg text-[#f4efe8]">{summary.referencesImported}</div>
+                <div className="text-cellar-muted">Références</div>
+                <div className="font-mono text-lg text-cellar-text">{summary.referencesImported}</div>
               </div>
               <div>
-                <div className="text-[#9a8d80]">Bouteilles placées</div>
-                <div className="font-mono text-lg text-[#f4efe8]">{summary.bottlesPlaced}</div>
+                <div className="text-cellar-muted">Bouteilles placées</div>
+                <div className="font-mono text-lg text-cellar-text">{summary.bottlesPlaced}</div>
               </div>
               <div>
-                <div className="text-[#9a8d80]">À placer</div>
-                <div className="font-mono text-lg text-[#c8a56a]">{summary.bottlesUnplaced}</div>
+                <div className="text-cellar-muted">À placer</div>
+                <div className="font-mono text-lg text-cellar-gold">{summary.bottlesUnplaced}</div>
               </div>
             </div>
             {summary.warnings.length > 0 && (
-              <ul className="text-xs text-[#f0b467] list-disc pl-4 space-y-0.5 pt-1">
+              <ul className="text-xs text-[#9a5b13] dark:text-[#f0b467] list-disc pl-4 space-y-0.5 pt-1">
                 {summary.warnings.slice(0, 5).map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}
               </ul>
             )}
-            <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs text-[#bdb2a5]">
+            <div className="pt-2 border-t border-cellar-border-soft flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-cellar-secondary">
                 Complétez les informations manquantes et récupérez les vraies photos d’étiquettes.
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -450,7 +450,7 @@ export function ToolsView({
                   type="button"
                   disabled={photoBatchRunning || cellar.wines.length === 0}
                   onClick={() => onRunBatchPhotos(false)}
-                  className="min-h-[36px] px-4 rounded-full bg-[#7c2434] hover:bg-[#932c3f] disabled:opacity-45 text-[#f4efe8] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[36px] px-4 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover disabled:opacity-45 text-[#fffaf5] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {photoBatchRunning ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -463,7 +463,7 @@ export function ToolsView({
                   type="button"
                   disabled={batchRunning || cellar.wines.length === 0}
                   onClick={() => onRunBatchEnrich(false)}
-                  className="min-h-[36px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] disabled:opacity-45 text-[#14110e] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[36px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] disabled:opacity-45 text-[#17130d] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {batchRunning ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -479,20 +479,20 @@ export function ToolsView({
       </section>
 
       {/* 1b. AI Batch Completion & Encoding Repair */}
-      <section className="rounded-2xl border border-[#c9a86c]/25 bg-[#14110e] p-6 space-y-4">
+      <section className="rounded-2xl border border-[#b5893a]/30 dark:border-[#dfb976]/25 bg-cellar-surface p-6 space-y-4 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#f4efe8] flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#c9a86c]" aria-hidden="true" />
+            <h2 className="font-serif text-2xl font-medium text-cellar-text flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-cellar-gold" aria-hidden="true" />
               Enrichissement IA de la cave
             </h2>
-            <p className="text-xs text-[#bdb2a5] mt-1">
+            <p className="text-xs text-cellar-secondary mt-1">
               {incompleteCount > 0
                 ? `${incompleteCount} référence(s) sur ${cellar.wines.length} ont des informations manquantes. L’assistant complète appellations, cépages, degrés, apogées, températures, estimations et notes.`
                 : `Les ${cellar.wines.length} références de votre cave sont complètes.`}
             </p>
             {geminiReady === false && (
-              <p className="text-xs text-[#f0b467] mt-1.5">
+              <p className="text-xs text-[#9a5b13] dark:text-[#f0b467] mt-1.5">
                 L’enrichissement automatique est momentanément indisponible.
               </p>
             )}
@@ -501,9 +501,9 @@ export function ToolsView({
             <button
               type="button"
               onClick={() => backfillInputRef.current?.click()}
-              className="min-h-[38px] px-3.5 rounded-full border border-[#c9a86c]/40 bg-[#1f1912] hover:bg-[#2a2218] text-xs text-[#e3c994] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[38px] px-3.5 rounded-full border border-cellar-gold/40 bg-cellar-elevated hover:bg-cellar-hover text-xs text-cellar-gold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-[#c9a86c]" aria-hidden="true" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-cellar-gold" aria-hidden="true" />
               <span>Compléter mes fiches depuis un CSV</span>
             </button>
             <input
@@ -516,33 +516,33 @@ export function ToolsView({
             <button
               type="button"
               onClick={onRepairEncoding}
-              className="min-h-[38px] px-3.5 rounded-full border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] text-xs text-[#e6dfd5] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[38px] px-3.5 rounded-full border border-cellar-border bg-cellar-elevated/60 hover:bg-cellar-hover text-xs text-cellar-secondary hover:text-cellar-text inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
-              <Wand2 className="w-3.5 h-3.5 text-[#c9a86c]" aria-hidden="true" />
+              <Wand2 className="w-3.5 h-3.5 text-cellar-gold" aria-hidden="true" />
               <span>Réparer les accents</span>
             </button>
           </div>
         </div>
 
-        <label className="flex items-center gap-2 text-xs text-[#bdb2a5] cursor-pointer select-none">
+        <label className="flex items-center gap-2 text-xs text-cellar-secondary cursor-pointer select-none">
           <input
             type="checkbox"
             checked={backfillAsPurchasePrice}
             onChange={(e) => setBackfillAsPurchasePrice(e.target.checked)}
-            className="accent-[#c9a86c] w-4 h-4 rounded"
+            className="accent-[#8b2635] dark:accent-[#dfb976] w-4 h-4 rounded"
           />
           <span>
             Lors de l’import CSV de rattrapage, importer la colonne « Estimation » comme prix d’achat
           </span>
         </label>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-white/[0.06]">
-          <label className="flex items-center gap-2 text-xs text-[#e6dfd5] cursor-pointer select-none">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-cellar-border-soft">
+          <label className="flex items-center gap-2 text-xs text-cellar-text cursor-pointer select-none">
             <input
               type="checkbox"
               checked={!overwriteAi}
               onChange={(e) => setOverwriteAi(!e.target.checked)}
-              className="accent-[#c9a86c] w-4 h-4 rounded"
+              className="accent-[#8b2635] dark:accent-[#dfb976] w-4 h-4 rounded"
             />
             <span>Conserver mes données existantes (remplir uniquement les champs vides)</span>
           </label>
@@ -552,7 +552,7 @@ export function ToolsView({
               <button
                 type="button"
                 onClick={onCancelBatchEnrich}
-                className="min-h-[38px] px-4 rounded-full border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] text-xs text-[#e6dfd5] cursor-pointer"
+                className="min-h-[38px] px-4 rounded-full border border-cellar-border bg-cellar-elevated hover:bg-cellar-hover text-xs text-cellar-text cursor-pointer"
               >
                 Arrêter ({batchProgress ? `${batchProgress.done}/${batchProgress.total}` : '…'})
               </button>
@@ -561,7 +561,7 @@ export function ToolsView({
                 type="button"
                 disabled={cellar.wines.length === 0 || geminiReady === false}
                 onClick={() => onRunBatchEnrich(overwriteAi)}
-                className="min-h-[40px] px-5 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] disabled:opacity-40 disabled:cursor-not-allowed text-[#14110e] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-5 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] disabled:opacity-40 disabled:cursor-not-allowed text-[#17130d] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
@@ -578,15 +578,15 @@ export function ToolsView({
 
         {batchRunning && batchProgress && (
           <div className="space-y-1.5 pt-1">
-            <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+            <div className="h-2 rounded-full bg-cellar-elevated overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#c9a86c] transition-all duration-300"
+                className="h-full rounded-full bg-[#b5893a] dark:bg-[#dfb976] transition-all duration-300"
                 style={{
                   width: `${Math.round((batchProgress.done / Math.max(1, batchProgress.total)) * 100)}%`,
                 }}
               />
             </div>
-            <p className="text-[11px] font-mono tabular-nums text-[#c9a86c]">
+            <p className="text-[11px] font-mono tabular-nums text-cellar-gold">
               Analyse Gemini en cours : {batchProgress.done} / {batchProgress.total} références traitées…
             </p>
           </div>
@@ -594,14 +594,14 @@ export function ToolsView({
       </section>
 
       {/* 1c. Real bottle & label photos fetcher */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#14110e] p-6 space-y-4">
+      <section className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-4 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#f4efe8] flex items-center gap-2">
-              <ImagePlus className="w-5 h-5 text-[#c9a86c]" aria-hidden="true" />
+            <h2 className="font-serif text-2xl font-medium text-cellar-text flex items-center gap-2">
+              <ImagePlus className="w-5 h-5 text-cellar-gold" aria-hidden="true" />
               Vraies photos & étiquettes
             </h2>
-            <p className="text-xs text-[#bdb2a5] mt-1">
+            <p className="text-xs text-cellar-secondary mt-1">
               {missingRealPhotosCount > 0
                 ? `${missingRealPhotosCount} référence(s) sur ${cellar.wines.length} n’ont pas encore leur vraie photo de bouteille et d’étiquette. Chaque photo trouvée est téléchargée et enregistrée localement.`
                 : `Les ${cellar.wines.length} références possèdent déjà une vraie photo d’étiquette locale.`}
@@ -609,13 +609,13 @@ export function ToolsView({
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-white/[0.06]">
-          <label className="flex items-center gap-2 text-xs text-[#e6dfd5] cursor-pointer select-none">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-cellar-border-soft">
+          <label className="flex items-center gap-2 text-xs text-cellar-text cursor-pointer select-none">
             <input
               type="checkbox"
               checked={!overwritePhotos}
               onChange={(e) => setOverwritePhotos(!e.target.checked)}
-              className="accent-[#c9a86c] w-4 h-4 rounded"
+              className="accent-[#8b2635] dark:accent-[#dfb976] w-4 h-4 rounded"
             />
             <span>Conserver les vraies photos déjà présentes</span>
           </label>
@@ -625,7 +625,7 @@ export function ToolsView({
               <button
                 type="button"
                 onClick={onCancelBatchPhotos}
-                className="min-h-[38px] px-4 rounded-full border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] text-xs text-[#e6dfd5] cursor-pointer"
+                className="min-h-[38px] px-4 rounded-full border border-cellar-border bg-cellar-elevated hover:bg-cellar-hover text-xs text-cellar-text cursor-pointer"
               >
                 Arrêter ({photoBatchProgress ? `${photoBatchProgress.done}/${photoBatchProgress.total}` : '…'})
               </button>
@@ -634,7 +634,7 @@ export function ToolsView({
                 type="button"
                 disabled={cellar.wines.length === 0}
                 onClick={() => onRunBatchPhotos(overwritePhotos)}
-                className="min-h-[40px] px-5 rounded-full bg-[#7c2434] hover:bg-[#932c3f] disabled:opacity-40 disabled:cursor-not-allowed text-[#f4efe8] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-5 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover disabled:opacity-40 disabled:cursor-not-allowed text-[#fffaf5] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
               >
                 <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
@@ -651,26 +651,26 @@ export function ToolsView({
 
         {photoBatchRunning && photoBatchProgress && (
           <div className="space-y-1.5 pt-1">
-            <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+            <div className="h-2 rounded-full bg-cellar-elevated overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#c9a86c] transition-all duration-300"
+                className="h-full rounded-full bg-[#b5893a] dark:bg-[#dfb976] transition-all duration-300"
                 style={{
                   width: `${Math.round((photoBatchProgress.done / Math.max(1, photoBatchProgress.total)) * 100)}%`,
                 }}
               />
             </div>
-            <p className="text-[11px] font-mono tabular-nums text-[#c9a86c]">
+            <p className="text-[11px] font-mono tabular-nums text-cellar-gold">
               Téléchargement des vraies étiquettes : {photoBatchProgress.done} / {photoBatchProgress.total} bouteilles…
             </p>
           </div>
         )}
 
         {missingRealPhotosCount > 0 && (
-          <div className="pt-2 border-t border-white/[0.06]">
+          <div className="pt-2 border-t border-cellar-border-soft">
             <button
               type="button"
               onClick={() => setShowMissingPhotos((v) => !v)}
-              className="text-xs text-[#d9bd86] hover:text-[#f0d8a8] inline-flex items-center gap-1.5 cursor-pointer"
+              className="text-xs text-cellar-gold hover:text-cellar-gold-soft inline-flex items-center gap-1.5 cursor-pointer"
             >
               {showMissingPhotos ? (
                 <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
@@ -685,7 +685,7 @@ export function ToolsView({
             </button>
 
             {showMissingPhotos && (
-              <div className="mt-3 max-h-72 overflow-y-auto divide-y divide-white/[0.05] rounded-xl border border-white/[0.06] bg-[#0e0c0a]">
+              <div className="mt-3 max-h-72 overflow-y-auto divide-y divide-cellar-border-soft rounded-xl border border-cellar-border bg-cellar-elevated/45">
                 {cellar.wines
                   .filter((w) => !hasRealBottlePhoto(w))
                   .map((w) => (
@@ -694,11 +694,11 @@ export function ToolsView({
                       className="px-3.5 py-2.5 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-medium text-[#f4efe8] truncate">
+                        <p className="text-xs font-medium text-cellar-text truncate">
                           {w.nom}
                           {w.millesime ? ` · ${w.millesime}` : ''}
                         </p>
-                        <p className="text-[11px] text-[#9a8d80] truncate">
+                        <p className="text-[11px] text-cellar-muted truncate">
                           {[w.producteur, w.appellation].filter(Boolean).join(' · ') || 'Sans producteur'}
                         </p>
                       </div>
@@ -706,7 +706,7 @@ export function ToolsView({
                         <button
                           type="button"
                           onClick={() => onOpenRealPhotoPicker(w)}
-                          className="min-h-[38px] px-3 rounded-full border border-[#c9a86c]/40 hover:bg-[#c9a86c]/15 text-[11px] text-[#e0c38e] inline-flex items-center gap-1 cursor-pointer"
+                          className="min-h-[38px] px-3 rounded-full border border-cellar-gold/40 bg-cellar-surface hover:bg-cellar-elevated text-[11px] text-cellar-gold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Search className="w-3 h-3" aria-hidden="true" />
                           <span>Chercher</span>
@@ -717,7 +717,7 @@ export function ToolsView({
                             uploadTargetRef.current = w;
                             singlePhotoInputRef.current?.click();
                           }}
-                          className="min-h-[38px] px-3 rounded-full border border-white/[0.12] hover:bg-white/[0.08] text-[11px] text-[#d4cabd] inline-flex items-center gap-1 cursor-pointer"
+                          className="min-h-[38px] px-3 rounded-full border border-cellar-border bg-cellar-surface hover:bg-cellar-hover text-[11px] text-cellar-secondary inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Camera className="w-3 h-3" aria-hidden="true" />
                           <span>Photo</span>
@@ -752,51 +752,51 @@ export function ToolsView({
 
       {/* 2. Export & Backup */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-4">
-          <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
+        <div className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-4 shadow-xs">
+          <h2 className="font-serif text-2xl font-medium text-cellar-text">
             Export & Sauvegarde
           </h2>
-          <p className="text-xs text-[#bdb2a5]">
+          <p className="text-xs text-cellar-secondary">
             Téléchargez une sauvegarde intégrale au format JSON ou les 3 fichiers CSV compatibles PLOC.
           </p>
           <div className="flex flex-col gap-2.5">
             <button
               type="button"
               onClick={handleExportJson}
-              className="min-h-[42px] px-4 rounded-lg border border-[#322c28] bg-[#1c1917] hover:border-[#c8a56a]/60 text-xs font-medium text-[#f4efe8] inline-flex items-center justify-between cursor-pointer"
+              className="min-h-[42px] px-4 rounded-lg border border-cellar-border bg-cellar-elevated/60 hover:border-cellar-gold/60 text-xs font-medium text-cellar-text inline-flex items-center justify-between cursor-pointer"
             >
               <span className="flex items-center gap-2">
-                <FileJson className="w-4 h-4 text-[#c8a56a]" aria-hidden="true" />
+                <FileJson className="w-4 h-4 text-cellar-gold" aria-hidden="true" />
                 Exporter sauvegarde complète (avec photos)
               </span>
-              <Download className="w-3.5 h-3.5 text-[#9a8d80]" aria-hidden="true" />
+              <Download className="w-3.5 h-3.5 text-cellar-muted" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={handleExportJsonLight}
-              className="min-h-[42px] px-4 rounded-lg border border-[#322c28] bg-[#1a1715] hover:border-[#c8a56a]/60 text-xs font-medium text-[#e6dfd5] inline-flex items-center justify-between cursor-pointer"
+              className="min-h-[42px] px-4 rounded-lg border border-cellar-border bg-cellar-elevated/60 hover:border-cellar-gold/60 text-xs font-medium text-cellar-secondary hover:text-cellar-text inline-flex items-center justify-between cursor-pointer"
             >
               <span className="flex items-center gap-2">
-                <FileJson className="w-4 h-4 text-[#9a8d80]" aria-hidden="true" />
+                <FileJson className="w-4 h-4 text-cellar-muted" aria-hidden="true" />
                 Exporter JSON léger (sans photos)
               </span>
-              <Download className="w-3.5 h-3.5 text-[#9a8d80]" aria-hidden="true" />
+              <Download className="w-3.5 h-3.5 text-cellar-muted" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={handleExportPlocCsv}
-              className="min-h-[42px] px-4 rounded-lg border border-[#322c28] bg-[#1c1917] hover:border-[#c8a56a]/60 text-xs font-medium text-[#f4efe8] inline-flex items-center justify-between cursor-pointer"
+              className="min-h-[42px] px-4 rounded-lg border border-cellar-border bg-cellar-elevated/60 hover:border-cellar-gold/60 text-xs font-medium text-cellar-text inline-flex items-center justify-between cursor-pointer"
             >
               <span className="flex items-center gap-2">
-                <FileSpreadsheet className="w-4 h-4 text-[#c8a56a]" aria-hidden="true" />
+                <FileSpreadsheet className="w-4 h-4 text-cellar-gold" aria-hidden="true" />
                 Exporter CSV compatible PLOC (3 fichiers)
               </span>
-              <Download className="w-3.5 h-3.5 text-[#9a8d80]" aria-hidden="true" />
+              <Download className="w-3.5 h-3.5 text-cellar-muted" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => jsonInputRef.current?.click()}
-              className="min-h-[42px] px-4 rounded-lg border border-[#322c28] bg-[#141211] hover:bg-[#1f1c19] text-xs font-medium text-[#bdb2a5] hover:text-[#f4efe8] inline-flex items-center justify-between cursor-pointer"
+              className="min-h-[42px] px-4 rounded-lg border border-cellar-border bg-cellar-elevated/40 hover:bg-cellar-hover text-xs font-medium text-cellar-secondary hover:text-cellar-text inline-flex items-center justify-between cursor-pointer"
             >
               <span className="flex items-center gap-2">
                 <Upload className="w-4 h-4" aria-hidden="true" />
@@ -814,12 +814,12 @@ export function ToolsView({
         </div>
 
         {/* 3. Data Reset */}
-        <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-4 flex flex-col justify-between">
+        <div className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-4 flex flex-col justify-between shadow-xs">
           <div className="space-y-2">
-            <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
+            <h2 className="font-serif text-2xl font-medium text-cellar-text">
               Gestion des données locales
             </h2>
-            <p className="text-xs text-[#bdb2a5] leading-relaxed">
+            <p className="text-xs text-cellar-secondary leading-relaxed">
               Vos vins, casiers, notes de dégustation et photos sont conservés localement sur cet appareil. Pensez à exporter une sauvegarde JSON avant toute réinitialisation.
             </p>
           </div>
@@ -827,9 +827,9 @@ export function ToolsView({
             <button
               type="button"
               onClick={onResetDemo}
-              className="min-h-[40px] px-4 rounded-lg border border-[#322c28] bg-[#1c1917] hover:bg-[#26221f] text-xs text-[#f4efe8] inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[40px] px-4 rounded-lg border border-cellar-border bg-cellar-elevated hover:bg-cellar-hover text-xs text-cellar-text inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-[#c8a56a]" aria-hidden="true" />
+              <RotateCcw className="w-3.5 h-3.5 text-cellar-gold" aria-hidden="true" />
               Charger la cave de démo
             </button>
 
@@ -837,7 +837,7 @@ export function ToolsView({
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
-                className="min-h-[40px] px-4 rounded-lg border border-[#42262b] bg-[#1e1214] hover:bg-[#2c191c] text-xs text-[#f094a3] inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[40px] px-4 rounded-lg border border-rose-200 dark:border-[#42262b] bg-rose-50 dark:bg-[#1e1214] hover:bg-rose-100 dark:hover:bg-[#2c191c] text-xs text-[#8b2635] dark:text-[#f094a3] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                 Vider la cave
@@ -850,14 +850,14 @@ export function ToolsView({
                     onClearAll();
                     setConfirmClear(false);
                   }}
-                  className="min-h-[40px] px-4 rounded-lg bg-[#8a263a] text-xs font-medium text-[#f4efe8] cursor-pointer"
+                  className="min-h-[40px] px-4 rounded-lg bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover text-xs font-medium text-[#fffaf5] cursor-pointer"
                 >
                   Confirmer la suppression
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
-                  className="min-h-[40px] px-3 text-xs text-[#9a8d80] hover:text-[#f4efe8] cursor-pointer"
+                  className="min-h-[40px] px-3 text-xs text-cellar-muted hover:text-cellar-text cursor-pointer"
                 >
                   Annuler
                 </button>

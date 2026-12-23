@@ -38,17 +38,17 @@ export function WineBottleThumb({
   if (failed) {
     return (
       <div
-        className={`${dims} shrink-0 bg-[#1a1613] border border-white/[0.08] flex items-center justify-center ${className}`}
+        className={`${dims} shrink-0 bg-cellar-elevated border border-cellar-border flex items-center justify-center ${className}`}
       >
-        <WineIcon className="w-4 h-4 text-[#8a7e72]" aria-hidden="true" />
+        <WineIcon className="w-4 h-4 text-cellar-muted" aria-hidden="true" />
       </div>
     );
   }
 
   return (
     <div
-      className={`${dims} shrink-0 relative overflow-hidden ring-1 ring-white/[0.1] ${
-        isReal ? 'bg-[#f6f3ee]' : 'bg-[#110f0d]'
+      className={`${dims} shrink-0 relative overflow-hidden ring-1 ring-black/[0.08] dark:ring-white/[0.1] ${
+        isReal ? 'bg-[#ffffff]' : 'bg-[#111318]'
       } ${className}`}
     >
       <img

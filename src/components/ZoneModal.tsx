@@ -67,7 +67,7 @@ export function ZoneModal({
   };
 
   const inputCls =
-    'w-full rounded-lg bg-[#0f0e0d] border border-[#322c28] focus:border-[#c8a56a] focus:outline-none px-3 py-2 text-sm text-[#f4efe8]';
+    'w-full rounded-lg bg-cellar-input border border-cellar-border focus:border-cellar-gold focus:outline-none px-3 py-2 text-sm text-cellar-text placeholder:text-cellar-muted';
 
   return (
     <div
@@ -79,29 +79,29 @@ export function ZoneModal({
         aria-modal="true"
         aria-label={zone ? 'Modifier le casier' : 'Nouveau casier'}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-[#161412] border border-[#302a26] rounded-xl shadow-2xl overflow-hidden"
+        className="w-full max-w-md bg-cellar-surface border border-cellar-border rounded-xl shadow-2xl overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-[#26211d] flex items-center justify-between">
-          <h2 className="font-serif text-xl font-semibold text-[#f4efe8]">
+        <div className="px-5 py-4 border-b border-cellar-border-soft flex items-center justify-between">
+          <h2 className="font-serif text-xl font-semibold text-cellar-text">
             {zone ? 'Modifier le casier' : 'Nouveau casier'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="p-1.5 rounded-lg text-[#8a7e72] hover:text-[#f4efe8] hover:bg-[#24201d] cursor-pointer"
+            className="p-1.5 rounded-lg text-cellar-muted hover:text-cellar-text hover:bg-cellar-hover cursor-pointer"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           {error && (
-            <p className="text-xs text-[#f29aa7] bg-[#2a1518] border border-[#702a36] rounded px-3 py-2">
+            <p className="text-xs text-[#a32037] dark:text-[#f094a3] bg-rose-50 dark:bg-[#2a1518] border border-rose-200 dark:border-[#702a36] rounded px-3 py-2">
               {error}
             </p>
           )}
           <div>
-            <label htmlFor="zm-nom" className="block text-xs text-[#bdb2a5] mb-1">
+            <label htmlFor="zm-nom" className="block text-xs text-cellar-secondary mb-1">
               Nom de la zone / casier *
             </label>
             <input
@@ -115,7 +115,7 @@ export function ZoneModal({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="zm-lignes" className="block text-xs text-[#bdb2a5] mb-1">
+              <label htmlFor="zm-lignes" className="block text-xs text-cellar-secondary mb-1">
                 Lignes (1–20)
               </label>
               <input
@@ -129,7 +129,7 @@ export function ZoneModal({
               />
             </div>
             <div>
-              <label htmlFor="zm-colonnes" className="block text-xs text-[#bdb2a5] mb-1">
+              <label htmlFor="zm-colonnes" className="block text-xs text-cellar-secondary mb-1">
                 Colonnes (1–24)
               </label>
               <input
@@ -144,7 +144,7 @@ export function ZoneModal({
             </div>
           </div>
           <div>
-            <label htmlFor="zm-desc" className="block text-xs text-[#bdb2a5] mb-1">
+            <label htmlFor="zm-desc" className="block text-xs text-cellar-secondary mb-1">
               Description (optionnel)
             </label>
             <input
@@ -157,13 +157,13 @@ export function ZoneModal({
             />
           </div>
 
-          <div className="flex items-center justify-between pt-2 border-t border-[#26211d]">
+          <div className="flex items-center justify-between pt-2 border-t border-cellar-border-soft">
             {zone && canDelete ? (
               !confirmDelete ? (
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="flex items-center gap-1.5 text-xs text-[#c77d88] hover:text-[#f29aa7] cursor-pointer"
+                  className="flex items-center gap-1.5 text-xs text-[#a32037] dark:text-[#c77d88] hover:opacity-80 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   Supprimer
@@ -172,7 +172,7 @@ export function ZoneModal({
                 <button
                   type="button"
                   onClick={() => onDelete(zone.id)}
-                  className="px-3 py-1.5 rounded bg-[#8a263a] hover:bg-[#a62e46] text-xs text-[#f4efe8] font-medium cursor-pointer"
+                  className="px-3 py-1.5 rounded bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover text-xs text-[#fffaf5] font-medium cursor-pointer"
                 >
                   Confirmer suppression
                 </button>
@@ -185,13 +185,13 @@ export function ZoneModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-3 py-2 text-xs text-[#bdb2a5] hover:text-[#f4efe8] cursor-pointer"
+                className="px-3 py-2 text-xs text-cellar-secondary hover:text-cellar-text cursor-pointer"
               >
                 Annuler
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-lg bg-[#7d2233] hover:bg-[#962a3e] text-xs font-medium text-[#f4efe8] cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover text-xs font-medium text-[#fffaf5] cursor-pointer"
               >
                 Enregistrer
               </button>

@@ -60,7 +60,7 @@ export function CavePieOverview({
 
   if (zones.length === 0) {
     return (
-      <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-10 text-center text-sm text-[#8e8276]">
+      <div className="rounded-2xl border border-cellar-border bg-cellar-surface p-10 text-center text-sm text-cellar-muted">
         Aucun casier configuré pour l’affichage en camembert.
       </div>
     );
@@ -69,20 +69,20 @@ export function CavePieOverview({
   return (
     <div className="space-y-6">
       {/* Global distribution pie chart across racks */}
-      <section className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-5">
+      <section className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-5 shadow-sm dark:shadow-none">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
+            <h2 className="font-serif text-2xl font-medium text-cellar-text">
               Répartition par casier
             </h2>
-            <p className="text-xs text-[#8e8276] mt-1 tabular-nums">
+            <p className="text-xs text-cellar-muted mt-1 tabular-nums">
               {totalPlaced} / {totalCapacity} emplacements occupés
               {totalCapacity > 0 ? ` (${Math.round((totalPlaced / totalCapacity) * 100)}%)` : ''}
               {unplacedCount > 0 ? ` · ${unplacedCount} à placer` : ''}
             </p>
           </div>
           {onFilterByZoneColor && (
-            <span className="text-xs text-[#9e9286]">
+            <span className="text-xs text-cellar-muted">
               Cliquez sur une part pour filtrer la liste des vins
             </span>
           )}
@@ -120,27 +120,27 @@ export function CavePieOverview({
               id: 'empty',
               label: 'Libres',
               value: z.empty,
-              color: '#241f1c',
+              color: 'var(--c-elevated)',
             });
           }
 
           return (
             <section
               key={z.id}
-              className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-4 flex flex-col justify-between"
+              className="rounded-2xl border border-cellar-border bg-cellar-surface p-6 space-y-4 flex flex-col justify-between shadow-sm dark:shadow-none"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="font-serif text-2xl font-medium text-[#f4efe8] truncate">
+                  <h3 className="font-serif text-2xl font-medium text-cellar-text truncate">
                     {z.nom}
                   </h3>
-                  <p className="text-xs text-[#8e8276] mt-1 tabular-nums">
+                  <p className="text-xs text-cellar-muted mt-1 tabular-nums">
                     {z.occupied} / {z.capacity} emplacements ({fillPct}%) · {z.references}{' '}
                     {z.references > 1 ? 'références' : 'référence'}
                     {z.estimatedValue > 0 ? ` · ${formatEuro(z.estimatedValue)}` : ''}
                   </p>
                   {z.description && !compact && (
-                    <p className="text-xs text-[#9a8d80] mt-1 truncate">{z.description}</p>
+                    <p className="text-xs text-cellar-muted mt-1 truncate">{z.description}</p>
                   )}
                 </div>
 
@@ -148,7 +148,7 @@ export function CavePieOverview({
                   <button
                     type="button"
                     onClick={() => onOpenZoneRack(z.nom)}
-                    className="min-h-[38px] px-3.5 rounded-full border border-white/[0.08] bg-white/[0.02] hover:border-[#c9a86c]/55 text-xs text-[#e0c38e] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                    className="min-h-[38px] px-3.5 rounded-full border border-cellar-border bg-cellar-elevated/60 hover:bg-cellar-hover hover:border-cellar-gold/55 text-xs font-medium text-cellar-gold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                   >
                     <span>Ouvrir</span>
                     <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />

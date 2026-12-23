@@ -31,12 +31,12 @@ import {
 } from '../utils/cellarActions';
 import { parseFrenchNumber } from '../utils/plocParser';
 import { WINE_COLORS } from '../utils/wineTheme';
-import { formatShortVintage, RACK_CAPSULE_STYLES } from '../utils/winePhoto';
 import { parseVoiceCommandText, matchZoneFromHint, matchWinesForVoiceCommand, type WineMatchCandidate } from '../utils/voiceCommandParser';
 import { parseVoiceWineCommand, transcribeVoiceAudio } from '../utils/geminiClient';
 import { autoFetchRealBottlePhotos } from '../utils/photoClient';
 import { WineBottleThumb } from './WineBottleThumb';
 import { RealPhotoPickerModal } from './RealPhotoPickerModal';
+import { RackBottleVisual } from './RackBottleVisual';
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -969,8 +969,8 @@ export function VoiceAddModal({
   };
 
   const inputCls =
-    'w-full rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none px-3.5 py-2 text-sm text-[#f4efe8] placeholder:text-[#8e8276] transition-colors';
-  const labelCls = 'block text-xs text-[#a89c8f] mb-1';
+    'w-full rounded-xl bg-cellar-input border border-cellar-border focus:border-cellar-gold focus:outline-none px-3.5 py-2 text-sm text-cellar-text placeholder:text-cellar-muted transition-colors';
+  const labelCls = 'block text-xs text-cellar-secondary mb-1';
 
   const activeZoneFreeCount = activeZone ? zoneFreeCounts.get(activeZone.nom) ?? 0 : 0;
   const remainingToSelect = Math.max(0, quantity - selectedSlots.length);
@@ -985,18 +985,18 @@ export function VoiceAddModal({
         aria-modal="true"
         aria-label="Ajout vocal de bouteilles"
         onClick={(e) => e.stopPropagation()}
-        className="w-full h-full md:h-auto md:max-h-[92vh] md:max-w-3xl bg-[#12100e] md:border md:border-white/[0.08] md:rounded-2xl flex flex-col shadow-2xl overflow-hidden"
+        className="w-full h-full md:h-auto md:max-h-[92vh] md:max-w-3xl bg-cellar-surface md:border md:border-cellar-border md:rounded-2xl flex flex-col shadow-2xl overflow-hidden"
       >
         {/* Modal Header */}
-        <div className="px-5 md:px-6 py-4 border-b border-white/[0.06] flex items-center justify-between gap-4 shrink-0">
+        <div className="px-5 md:px-6 py-4 border-b border-cellar-border-soft flex items-center justify-between gap-4 shrink-0">
           <div>
             <div className="flex items-center gap-2">
-              <Mic className="w-4 h-4 text-[#c9a86c]" aria-hidden="true" />
-              <h2 className="font-serif text-2xl font-semibold text-[#f4efe8]">
+              <Mic className="w-4 h-4 text-cellar-gold" aria-hidden="true" />
+              <h2 className="font-serif text-2xl font-semibold text-cellar-text">
                 Commande vocale
               </h2>
             </div>
-            <p className="text-xs text-[#8e8276] mt-0.5">
+            <p className="text-xs text-cellar-muted mt-0.5">
               {step === 'listen' && 'Dictez un ajout ou une suppression de bouteilles'}
               {step === 'placement' && 'Étape 2/3 · Choisissez le casier et les emplacements'}
               {step === 'review' && 'Étape 3/3 · Fiche pré-remplie automatiquement par l’IA'}
@@ -1007,7 +1007,7 @@ export function VoiceAddModal({
             type="button"
             onClick={onClose}
             aria-label="Fermer la commande vocale"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#9a8d80] hover:text-[#f4efe8] hover:bg-[#24201d] transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-cellar-muted hover:text-cellar-text hover:bg-cellar-hover transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -1032,10 +1032,10 @@ export function VoiceAddModal({
                 }
                 className={`relative w-24 h-24 rounded-full flex items-center justify-center transition-all cursor-pointer ${
                   listeningMode === 'speech' || listeningMode === 'recorder'
-                    ? 'bg-[#7c2434] text-[#f4efe8] ring-4 ring-[#c9a86c]/35 shadow-[0_0_32px_rgba(124,36,52,0.55)]'
+                    ? 'bg-cellar-bordeaux text-[#fffaf5] ring-4 ring-[#c9a86c]/40 shadow-[0_0_32px_rgba(139,38,53,0.45)]'
                     : listeningMode === 'transcribing'
-                      ? 'bg-[#231d17] text-[#c9a86c] border border-[#c9a86c]/40'
-                      : 'bg-[#1c1815] hover:bg-[#25201b] text-[#e3c994] border border-[#c9a86c]/40'
+                      ? 'bg-cellar-elevated text-cellar-gold border border-cellar-gold/50'
+                      : 'bg-cellar-elevated hover:bg-cellar-hover text-cellar-gold border border-cellar-gold/45 shadow-sm'
                 }`}
               >
                 {listeningMode === 'transcribing' ? (
@@ -1044,7 +1044,7 @@ export function VoiceAddModal({
                   <>
                     <span
                       aria-hidden="true"
-                      className="absolute inset-0 rounded-full border border-[#e3c994]/50 animate-ping"
+                      className="absolute inset-0 rounded-full border border-[#dfb976]/60 animate-ping"
                     />
                     <Square className="w-7 h-7 fill-current" aria-hidden="true" />
                   </>
@@ -1054,29 +1054,29 @@ export function VoiceAddModal({
               </button>
 
               <div className="space-y-1.5 max-w-md">
-                <p className="text-sm font-medium text-[#f4efe8]">
+                <p className="text-sm font-medium text-cellar-text">
                   {listeningMode === 'speech' && 'À l’écoute… parlez naturellement'}
                   {listeningMode === 'recorder' && 'Enregistrement en cours… touchez pour terminer'}
                   {listeningMode === 'transcribing' && 'Transcription vocale en cours…'}
                   {listeningMode === 'idle' && 'Appuyez sur le micro ou saisissez votre commande'}
                 </p>
-                <p className="text-xs text-[#8e8276]">
+                <p className="text-xs text-cellar-muted">
                   Ajouter : « Ajoutes 6 bouteilles de Château Chasse-Spleen 2025 »
                 </p>
-                <p className="text-xs text-[#8e8276]">
+                <p className="text-xs text-cellar-muted">
                   Supprimer : « Supprime mes 6 Chasse-Spleen 2025 »
                 </p>
               </div>
 
               {interimTranscript && (
-                <div className="px-4 py-2 rounded-xl bg-[#1a1612] border border-[#c9a86c]/30 text-sm text-[#e3c994] italic max-w-lg">
+                <div className="px-4 py-2 rounded-xl bg-cellar-elevated border border-cellar-gold/35 text-sm text-cellar-gold-soft italic max-w-lg">
                   « {interimTranscript} »
                 </div>
               )}
 
               {micNotice && (
-                <div className="flex items-start gap-2 text-left text-xs text-[#e6c79c] bg-[#211a12] border border-[#c9a86c]/35 rounded-xl px-3.5 py-2.5 max-w-lg w-full">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#c9a86c]" aria-hidden="true" />
+                <div className="flex items-start gap-2 text-left text-xs text-[#755419] dark:text-[#e6c79c] bg-amber-50 dark:bg-[#211a12] border border-amber-300 dark:border-[#c9a86c]/35 rounded-xl px-3.5 py-2.5 max-w-lg w-full">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-cellar-gold" aria-hidden="true" />
                   <span>{micNotice}</span>
                 </div>
               )}
@@ -1107,14 +1107,14 @@ export function VoiceAddModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[40px] px-4 rounded-full text-sm text-[#bdb2a5] hover:text-[#f4efe8] cursor-pointer"
+                  className="min-h-[40px] px-4 rounded-full text-sm text-cellar-secondary hover:text-cellar-text cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={!transcript.trim() || listeningMode === 'transcribing'}
-                  className="min-h-[42px] px-5 rounded-full bg-[#7c2434] hover:bg-[#932c3f] disabled:opacity-40 text-sm font-medium text-[#f4efe8] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  className="min-h-[42px] px-5 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover disabled:opacity-40 text-sm font-medium text-[#fffaf5] inline-flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <span>Continuer</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -1151,28 +1151,28 @@ export function VoiceAddModal({
           return (
             <div className="flex-1 flex flex-col overflow-hidden">
               <div className="flex-1 overflow-y-auto px-5 md:px-6 py-4 space-y-4">
-                <div className="rounded-xl border border-[#c9a86c]/30 bg-[#171411] p-3.5 flex items-center justify-between gap-3">
+                <div className="rounded-xl border border-cellar-gold/35 bg-cellar-elevated p-3.5 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="text-xs text-[#c9a86c]">Commande reconnue</div>
-                    <p className="text-sm text-[#f4efe8] font-medium truncate mt-0.5">
+                    <div className="text-xs text-cellar-gold">Commande reconnue</div>
+                    <p className="text-sm text-cellar-text font-medium truncate mt-0.5">
                       « {transcript} »
                     </p>
                   </div>
-                  <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#7c2434]/45 border border-[#f0b260]/40 font-mono text-xs text-[#f4efe8] tabular-nums">
+                  <span className="shrink-0 px-2.5 py-1 rounded-full bg-cellar-bordeaux border border-cellar-bordeaux font-mono text-xs text-[#fffaf5] tabular-nums">
                     {removeAllFlag ? 'Tout le stock' : `-${removeRequestedQty}`}
                   </span>
                 </div>
 
                 {aiLoading && (
-                  <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl border border-[#c9a86c]/30 bg-[#171411] text-xs text-[#e0c38e]">
+                  <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl border border-cellar-gold/35 bg-cellar-elevated text-xs text-cellar-gold-soft">
                     <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
                     <span>Recherche de la bouteille correspondante dans votre cave…</span>
                   </div>
                 )}
 
                 {!aiLoading && removeCandidates.length === 0 && (
-                  <div className="rounded-xl border border-white/[0.08] bg-[#161310] p-4 space-y-3">
-                    <p className="text-sm text-[#e6c79c]">
+                  <div className="rounded-xl border border-cellar-border bg-cellar-elevated p-4 space-y-3">
+                    <p className="text-sm text-[#755419] dark:text-[#e6c79c]">
                       {removeOutOfStock
                         ? `« ${removeOutOfStock.nom}${removeOutOfStock.millesime ? ` ${removeOutOfStock.millesime}` : ''} » est déjà à 0 bouteille en stock.`
                         : 'Aucune bouteille en stock ne correspond exactement à cette commande.'}
@@ -1194,12 +1194,12 @@ export function VoiceAddModal({
                 )}
 
                 {aiError && (
-                  <div className="text-xs text-[#f29aa7] px-1">{aiError}</div>
+                  <div className="text-xs text-[#a32037] dark:text-[#f094a3] px-1">{aiError}</div>
                 )}
 
                 {fallbackPool.length > 0 && (
                   <div className="space-y-2">
-                    <p className="text-xs text-[#9e9286]">
+                    <p className="text-xs text-cellar-muted">
                       {removeCandidates.length > 1
                         ? 'Plusieurs millésimes ou références correspondent — touchez celui à sortir :'
                         : 'Touchez la bouteille pour ouvrir la confirmation sur le plan :'}
@@ -1217,32 +1217,32 @@ export function VoiceAddModal({
                               transcript,
                             })
                           }
-                          className="w-full text-left rounded-xl border border-white/[0.08] hover:border-[#c9a86c]/60 bg-[#171411] hover:bg-[#1e1915] p-3 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                          className="w-full text-left rounded-xl border border-cellar-border hover:border-cellar-gold bg-cellar-elevated hover:bg-cellar-hover p-3 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <WineBottleThumb wine={wine} size="xs" />
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="font-serif text-base font-medium text-[#f4efe8] truncate">
+                                <span className="font-serif text-base font-medium text-cellar-text truncate">
                                   {wine.nom}
                                 </span>
                                 {wine.millesime && (
-                                  <span className="font-mono text-xs text-[#d9bd86] tabular-nums shrink-0">
+                                  <span className="font-mono text-xs text-cellar-gold tabular-nums shrink-0">
                                     {wine.millesime}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-xs text-[#8e8276] truncate mt-0.5">
+                              <div className="text-xs text-cellar-muted truncate mt-0.5">
                                 {wine.appellation || wine.region || wine.couleur}
                                 {placedZones.length > 0 ? ` · ${placedZones.join(', ')}` : ' · À placer'}
                               </div>
                             </div>
                           </div>
                           <div className="shrink-0 text-right">
-                            <span className="font-mono text-xs text-[#bdb2a5] tabular-nums block">
+                            <span className="font-mono text-xs text-cellar-secondary tabular-nums block">
                               Stock : {wine.stock}
                             </span>
-                            <span className="text-[11px] font-medium text-[#e3c994]">
+                            <span className="text-[11px] font-medium text-cellar-gold">
                               Sortir {removeAllFlag ? wine.stock : Math.min(wine.stock, removeRequestedQty)} →
                             </span>
                           </div>
@@ -1253,11 +1253,11 @@ export function VoiceAddModal({
                 )}
               </div>
 
-              <div className="px-5 md:px-6 py-4 border-t border-white/[0.06] bg-[#0e0c0b] flex items-center justify-between gap-3 shrink-0">
+              <div className="px-5 md:px-6 py-4 border-t border-cellar-border-soft bg-cellar-elevated/60 flex items-center justify-between gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => setStep('listen')}
-                  className="min-h-[40px] px-3 rounded-full text-xs text-[#bdb2a5] hover:text-[#f4efe8] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-full text-xs text-cellar-secondary hover:text-cellar-text inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Dicter à nouveau</span>
@@ -1265,7 +1265,7 @@ export function VoiceAddModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[40px] px-4 rounded-full text-xs text-[#bdb2a5] hover:text-[#f4efe8] cursor-pointer"
+                  className="min-h-[40px] px-4 rounded-full text-xs text-cellar-secondary hover:text-cellar-text cursor-pointer"
                 >
                   Fermer
                 </button>
@@ -1279,50 +1279,50 @@ export function VoiceAddModal({
           <div className="flex-1 flex flex-col overflow-hidden">
             <div className="flex-1 overflow-y-auto px-5 md:px-6 py-4 space-y-4">
               {/* Recognized command summary + live AI status */}
-              <div className="rounded-xl border border-white/[0.08] bg-[#171411] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="rounded-xl border border-cellar-border bg-cellar-elevated/75 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-serif text-lg text-[#f4efe8] font-medium truncate">
+                    <span className="font-serif text-lg text-cellar-text font-medium truncate">
                       {draft.nom || transcript}
                     </span>
                     {draft.millesime && (
-                      <span className="font-mono text-xs text-[#d9bd86] tabular-nums">
+                      <span className="font-mono text-xs text-cellar-gold tabular-nums">
                         {draft.millesime}
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-2 text-xs">
                     {aiLoading ? (
-                      <span className="inline-flex items-center gap-1.5 text-[#c9a86c]">
+                      <span className="inline-flex items-center gap-1.5 text-cellar-gold">
                         <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
                         Préparation automatique de la fiche par l’IA…
                       </span>
                     ) : aiReady ? (
-                      <span className="inline-flex items-center gap-1.5 text-[#9fd1a8]">
+                      <span className="inline-flex items-center gap-1.5 text-cellar-sage">
                         <Check className="w-3.5 h-3.5" aria-hidden="true" />
                         Fiche œnologique prête ({draft.appellation || draft.region || draft.couleur})
                       </span>
                     ) : aiError ? (
-                      <span className="text-[#f29aa7]">IA indisponible — saisie manuelle possible</span>
+                      <span className="text-[#a32037] dark:text-[#f094a3]">IA indisponible — saisie manuelle possible</span>
                     ) : null}
                   </div>
                 </div>
 
                 {/* Editable quantity stepper */}
                 <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
-                  <span className="text-xs text-[#8e8276]">Quantité</span>
-                  <div className="inline-flex items-center rounded-full border border-white/[0.1] bg-[#0e0c0b]">
+                  <span className="text-xs text-cellar-muted">Quantité</span>
+                  <div className="inline-flex items-center rounded-full border border-cellar-border bg-cellar-surface">
                     <button
                       type="button"
                       onClick={() => handleQuantityDelta(-1)}
                       aria-label="Diminuer la quantité"
-                      className="w-8 h-8 flex items-center justify-center text-[#bdb2a5] hover:text-[#f4efe8] cursor-pointer"
+                      className="w-8 h-8 flex items-center justify-center text-cellar-secondary hover:text-cellar-text cursor-pointer"
                     >
                       <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                     <span
                       data-testid="voice-quantity-value"
-                      className="w-7 text-center font-mono text-sm font-semibold text-[#f4efe8] tabular-nums"
+                      className="w-7 text-center font-mono text-sm font-semibold text-cellar-text tabular-nums"
                     >
                       {quantity}
                     </span>
@@ -1330,7 +1330,7 @@ export function VoiceAddModal({
                       type="button"
                       onClick={() => handleQuantityDelta(1)}
                       aria-label="Augmenter la quantité"
-                      className="w-8 h-8 flex items-center justify-center text-[#bdb2a5] hover:text-[#f4efe8] cursor-pointer"
+                      className="w-8 h-8 flex items-center justify-center text-cellar-secondary hover:text-cellar-text cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -1343,10 +1343,10 @@ export function VoiceAddModal({
                 <>
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-[#bdb2a5]">
+                      <span className="text-xs font-medium text-cellar-secondary">
                         Casier de destination
                       </span>
-                      <span className="text-xs text-[#c9a86c] font-mono tabular-nums">
+                      <span className="text-xs text-cellar-gold font-mono tabular-nums">
                         {selectedSlots.length} / {quantity} sélectionnée{selectedSlots.length > 1 ? 's' : ''}
                       </span>
                     </div>
@@ -1366,22 +1366,22 @@ export function VoiceAddModal({
                             onClick={() => handleSelectZoneTab(z)}
                             className={`px-3.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                               active
-                                ? 'bg-[#251f18] border-[#c9a86c]/70 text-[#f4efe8]'
-                                : 'bg-[#171411] border-white/[0.08] text-[#9e9286] hover:text-[#f4efe8] hover:border-white/[0.18]'
+                                ? 'bg-cellar-surface border-cellar-gold text-cellar-text shadow-xs'
+                                : 'bg-cellar-elevated border-cellar-border text-cellar-secondary hover:text-cellar-text'
                             }`}
                           >
                             <div className="text-xs font-medium flex items-center gap-1.5">
                               <span>{z.nom}</span>
                               {selectedInZone > 0 && (
-                                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#c9a86c]/20 text-[#e3c994]">
+                                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-cellar-gold/15 text-cellar-gold">
                                   +{selectedInZone}
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] font-mono tabular-nums text-[#8e8276] mt-0.5 flex items-center gap-1.5">
+                            <div className="text-[11px] font-mono tabular-nums text-cellar-muted mt-0.5 flex items-center gap-1.5">
                               <span>{free} libre{free > 1 ? 's' : ''}</span>
                               {quantity > 1 && grouping && (
-                                <span className={fitsAllGrouped ? 'text-[#9fd1a8]' : 'text-[#8e8276]'}>
+                                <span className={fitsAllGrouped ? 'text-cellar-sage' : 'text-cellar-muted'}>
                                   · {fitsAllGrouped ? grouping.label : free >= quantity ? 'fractionné' : `max ${free}`}
                                 </span>
                               )}
@@ -1400,7 +1400,7 @@ export function VoiceAddModal({
                           type="button"
                           disabled={activeZoneFreeCount === 0}
                           onClick={handleAutoSelectFreeSlots}
-                          className="min-h-[34px] px-3.5 rounded-full bg-[#c9a86c]/15 hover:bg-[#c9a86c]/25 border border-[#c9a86c]/45 disabled:opacity-40 text-[#e3c994] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                          className="min-h-[34px] px-3.5 rounded-full bg-[#c9a86c]/18 hover:bg-[#c9a86c]/28 border border-cellar-gold/50 disabled:opacity-40 text-cellar-gold-soft font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>
@@ -1421,7 +1421,7 @@ export function VoiceAddModal({
                             <span
                               data-testid="voice-grouping-badge"
                               className={`text-[11px] font-medium ${
-                                activeGrouping.isGrouped ? 'text-[#9fd1a8]' : 'text-[#e6c79c]'
+                                activeGrouping.isGrouped ? 'text-cellar-sage' : 'text-cellar-gold-soft'
                               }`}
                             >
                               {activeGrouping.label}
@@ -1437,7 +1437,7 @@ export function VoiceAddModal({
                             userChangedSlotsRef.current = true;
                             setSelectedSlots([]);
                           }}
-                          className="text-xs text-[#8e8276] hover:text-[#f4efe8] underline cursor-pointer"
+                          className="text-xs text-cellar-muted hover:text-cellar-text underline cursor-pointer"
                         >
                           Effacer la sélection
                         </button>
@@ -1445,11 +1445,12 @@ export function VoiceAddModal({
                     </div>
                   )}
 
-                  {/* Interactive rack cubby grid */}
+                  {/* Interactive 3D rack cubby grid (Proposition #3 smoked-oak cellar showcase) */}
                   {activeZone && (
-                    <div className="rack-cabinet rounded-2xl border border-white/[0.07] p-3 sm:p-4 overflow-x-auto">
+                    <div className="rack-cabinet rounded-2xl p-3 sm:p-4 overflow-x-auto">
+                      <div aria-hidden="true" className="rack-led-bar h-[2px] w-full rounded-full mb-3" />
                       <div
-                        className="grid gap-1.5 mx-auto w-fit max-w-full"
+                        className="grid gap-x-1.5 gap-y-1 mx-auto w-fit max-w-full"
                         style={{
                           gridTemplateColumns: `20px repeat(${activeZone.colonnes}, minmax(40px, 48px))`,
                         }}
@@ -1459,7 +1460,7 @@ export function VoiceAddModal({
                         {Array.from({ length: activeZone.colonnes }, (_, ci) => (
                           <div
                             key={`vc-${ci + 1}`}
-                            className="text-center text-[9px] font-mono tabular-nums text-[#6d6055]"
+                            className="text-center text-[9px] font-mono tabular-nums text-[#a69a8a]"
                           >
                             C{ci + 1}
                           </div>
@@ -1469,7 +1470,7 @@ export function VoiceAddModal({
                           const ligne = ri + 1;
                           return (
                             <div key={`vrow-${ligne}`} className="contents">
-                              <div className="flex items-center justify-center text-[9px] font-mono tabular-nums text-[#6d6055]">
+                              <div className="flex items-center justify-center text-[9px] font-mono tabular-nums text-[#a69a8a]">
                                 L{ligne}
                               </div>
                               {Array.from({ length: activeZone.colonnes }, (_, ci) => {
@@ -1480,25 +1481,20 @@ export function VoiceAddModal({
                                 const selectedOrder = selectedSlotSet.get(key);
 
                                 if (occupied && occupiedWine) {
-                                  const cap = RACK_CAPSULE_STYLES[occupiedWine.couleur];
                                   return (
                                     <div
                                       key={key}
                                       title={`${occupiedWine.nom} ${occupiedWine.millesime ?? ''} (occupé)`}
-                                      className="rack-cubby rounded-lg h-[42px] sm:h-[46px] flex items-center justify-center opacity-50"
+                                      className="rack-cubby h-[42px] sm:h-[46px] flex items-center justify-center relative"
                                     >
-                                      <span
-                                        className="w-[30px] h-[30px] sm:w-[34px] sm:h-[34px] rounded-full flex items-center justify-center"
-                                        style={{ background: cap.outerRing }}
-                                      >
-                                        <span
-                                          className={`w-[72%] h-[72%] rounded-full flex items-center justify-center ${cap.textColor}`}
-                                          style={{ background: cap.innerCap }}
-                                        >
-                                          <span className="font-mono text-[9px] font-medium tabular-nums">
-                                            {formatShortVintage(occupiedWine.millesime)}
-                                          </span>
-                                        </span>
+                                      <span aria-hidden="true" className="rack-cubby-cavity" />
+                                      <span className="relative z-10 w-[32px] h-[32px] sm:w-[36px] sm:h-[36px] rounded-full flex items-center justify-center opacity-55">
+                                        <RackBottleVisual
+                                          color={occupiedWine.couleur}
+                                          millesime={occupiedWine.millesime}
+                                          size="compact"
+                                          dimmed
+                                        />
                                       </span>
                                     </div>
                                   );
@@ -1511,22 +1507,24 @@ export function VoiceAddModal({
                                     onClick={() => handleToggleSlot(activeZone.nom, ligne, colonne)}
                                     aria-label={`Emplacement libre ${activeZone.nom} L${ligne} C${colonne}${selectedOrder ? `, sélectionné #${selectedOrder}` : ''}`}
                                     aria-pressed={Boolean(selectedOrder)}
-                                    className={`h-[42px] sm:h-[46px] rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+                                    className={`h-[42px] sm:h-[46px] flex items-center justify-center transition-all cursor-pointer relative ${
                                       selectedOrder
-                                        ? 'bg-[#c9a86c]/25 border border-[#e3c994] ring-1 ring-[#e3c994] text-[#f4efe8] shadow-[0_0_12px_rgba(227,201,148,0.28)]'
-                                        : 'rack-cubby hover:brightness-125 text-[#6e6054]'
+                                        ? 'rack-cubby-active ring-1 ring-[#dfb976] text-[#f5f6f8]'
+                                        : 'rack-cubby hover:brightness-125 text-[#a69a8a]'
                                     }`}
                                   >
+                                    <span aria-hidden="true" className="rack-cubby-cavity" />
                                     {selectedOrder ? (
-                                      <span className="font-mono text-[11px] font-semibold text-[#e3c994] tabular-nums">
+                                      <span className="relative z-10 font-mono text-[11px] font-semibold text-[#dfb976] tabular-nums">
                                         #{selectedOrder}
                                       </span>
                                     ) : (
-                                      <Plus className="w-3 h-3 opacity-55" aria-hidden="true" />
+                                      <Plus className="relative z-10 w-3 h-3 opacity-70" aria-hidden="true" />
                                     )}
                                   </button>
                                 );
                               })}
+                              <div aria-hidden="true" className="rack-shelf-ledge col-start-2 -col-end-1" />
                             </div>
                           );
                         })}
@@ -1535,18 +1533,18 @@ export function VoiceAddModal({
                   )}
                 </>
               ) : (
-                <div className="rounded-xl border border-white/[0.07] bg-[#161310] p-5 text-center text-xs text-[#9e9286]">
+                <div className="rounded-xl border border-cellar-border bg-cellar-elevated p-5 text-center text-xs text-cellar-muted">
                   Aucun casier configuré pour l’instant. Vos {quantity} bouteille(s) seront ajoutées dans « À placer ».
                 </div>
               )}
             </div>
 
             {/* Footer */}
-            <div className="px-5 md:px-6 py-4 border-t border-white/[0.06] bg-[#0e0c0b] flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="px-5 md:px-6 py-4 border-t border-cellar-border-soft bg-cellar-elevated/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => setStep('listen')}
-                className="min-h-[40px] px-3 rounded-full text-xs text-[#bdb2a5] hover:text-[#f4efe8] inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[40px] px-3 rounded-full text-xs text-cellar-secondary hover:text-cellar-text inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Dicter à nouveau</span>
@@ -1555,7 +1553,7 @@ export function VoiceAddModal({
               <button
                 type="button"
                 onClick={() => setStep('review')}
-                className="min-h-[40px] px-5 rounded-full bg-[#7c2434] hover:bg-[#932c3f] text-sm font-medium text-[#f4efe8] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="min-h-[40px] px-5 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover text-sm font-medium text-[#fffaf5] inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <span>
                   {selectedSlots.length > 0
@@ -1573,7 +1571,7 @@ export function VoiceAddModal({
           <form onSubmit={handleSaveFinal} className="flex-1 flex flex-col overflow-hidden">
             <div className="flex-1 overflow-y-auto px-5 md:px-6 py-5 space-y-5">
               {/* Placement summary + bottle preview */}
-              <div className="flex items-start gap-4 p-4 rounded-xl bg-[#0b0a09] border border-white/[0.07]">
+              <div className="flex items-start gap-4 p-4 rounded-xl bg-cellar-elevated/75 border border-cellar-border">
                 <WineBottleThumb
                   wine={{
                     couleur: draft.couleur,
@@ -1588,20 +1586,20 @@ export function VoiceAddModal({
                 />
                 <div className="flex-1 min-w-0 space-y-1.5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-medium text-[#c9a86c] inline-flex items-center gap-1">
+                    <span className="text-xs font-medium text-cellar-gold inline-flex items-center gap-1">
                       <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                       {selectedSlots.length > 0
                         ? `${selectedSlots.length} placée${selectedSlots.length > 1 ? 's' : ''}`
                         : '0 placée'}
                     </span>
                     {quantity > selectedSlots.length && (
-                      <span className="text-xs text-[#8e8276]">
+                      <span className="text-xs text-cellar-muted">
                         · {quantity - selectedSlots.length} à placer
                       </span>
                     )}
                   </div>
                   {selectedSlots.length > 0 && (
-                    <p className="text-[11px] font-mono tabular-nums text-[#bdb2a5] truncate">
+                    <p className="text-[11px] font-mono tabular-nums text-cellar-secondary truncate">
                       {selectedSlots
                         .slice(0, 6)
                         .map((s) => `${s.zoneName} L${s.ligne}C${s.colonne}`)
@@ -1611,7 +1609,7 @@ export function VoiceAddModal({
                   )}
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     {photoLoading ? (
-                      <span className="text-xs text-[#c9a86c] inline-flex items-center gap-1.5">
+                      <span className="text-xs text-cellar-gold inline-flex items-center gap-1.5">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                         Recherche de l’étiquette…
                       </span>
@@ -1620,7 +1618,7 @@ export function VoiceAddModal({
                         type="button"
                         disabled={!draft.nom.trim() && !draft.producteur.trim()}
                         onClick={() => setPhotoPickerOpen(true)}
-                        className="text-xs font-medium text-[#e3c994] hover:text-[#f4efe8] disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
+                        className="text-xs font-medium text-cellar-gold hover:text-cellar-text disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{draft.photoUrl ? 'Changer l’étiquette' : 'Chercher la vraie étiquette'}</span>
@@ -1632,14 +1630,14 @@ export function VoiceAddModal({
 
               {/* AI status / retry banner */}
               {aiLoading && (
-                <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl border border-[#c9a86c]/30 bg-[#171411] text-xs text-[#e0c38e]">
+                <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl border border-cellar-gold/35 bg-cellar-elevated text-xs text-cellar-gold-soft">
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
                   <span>Remplissage automatique des informations œnologiques avec l’IA…</span>
                 </div>
               )}
 
               {aiError && (
-                <div className="flex items-start justify-between gap-3 px-4 py-3 rounded-xl border border-[#702a36] bg-[#2a1518] text-xs text-[#f29aa7]">
+                <div className="flex items-start justify-between gap-3 px-4 py-3 rounded-xl border border-rose-200 dark:border-[#702a36] bg-rose-50 dark:bg-[#2a1518] text-xs text-[#a32037] dark:text-[#f094a3]">
                   <div className="flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                     <span>{aiError}</span>
@@ -1647,7 +1645,7 @@ export function VoiceAddModal({
                   <button
                     type="button"
                     onClick={() => void runAiAutofill(transcript, Number(draft.millesime) || null)}
-                    className="shrink-0 underline font-medium text-[#f4efe8] cursor-pointer"
+                    className="shrink-0 underline font-medium text-cellar-text cursor-pointer"
                   >
                     Réessayer
                   </button>
@@ -1655,15 +1653,15 @@ export function VoiceAddModal({
               )}
 
               {aiReady && !aiLoading && (
-                <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-[#c9a86c]/25 bg-[#171411] text-xs text-[#e0c38e]">
+                <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-cellar-gold/30 bg-cellar-elevated/75 text-xs text-cellar-gold-soft">
                   <span className="inline-flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <Sparkles className="w-3.5 h-3.5 shrink-0 text-cellar-gold" aria-hidden="true" />
                     Informations complétées automatiquement par l’IA (modifiables ci-dessous).
                   </span>
                   <button
                     type="button"
                     onClick={() => void runAiAutofill(transcript, Number(draft.millesime) || null)}
-                    className="text-[#c8a56a] hover:text-[#f4efe8] underline shrink-0 cursor-pointer"
+                    className="text-cellar-gold hover:text-cellar-text underline shrink-0 cursor-pointer"
                   >
                     Actualiser
                   </button>
@@ -1671,13 +1669,13 @@ export function VoiceAddModal({
               )}
 
               {duplicateWine && (
-                <div className="rounded-xl border border-[#c9a86c]/45 bg-[#201911] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                  <div className="space-y-0.5 text-[#f0dec0]">
+                <div className="rounded-xl border border-amber-300 dark:border-[#c9a86c]/45 bg-amber-50/75 dark:bg-[#201911] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="space-y-0.5 text-cellar-text">
                     <div className="font-medium">
                       Référence déjà présente : « {duplicateWine.nom} »
                       {duplicateWine.millesime ? ` ${duplicateWine.millesime}` : ''}
                     </div>
-                    <div className="text-[#cdb892]">
+                    <div className="text-[#755419] dark:text-[#cdb892]">
                       Stock actuel : {duplicateWine.stock} bt ·{' '}
                       {mergeWithExisting
                         ? `+{quantity} seront ajoutées à cette fiche.`
@@ -1687,7 +1685,7 @@ export function VoiceAddModal({
                   <button
                     type="button"
                     onClick={() => setMergeWithExisting((v) => !v)}
-                    className="min-h-[38px] px-3.5 rounded-full border border-[#c9a86c]/55 bg-[#2c2216] hover:bg-[#3a2d1d] text-[#f4efe8] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                    className="min-h-[38px] px-3.5 rounded-full border border-cellar-gold/55 bg-cellar-surface hover:bg-cellar-hover text-cellar-text font-medium whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {mergeWithExisting ? 'Créer une fiche à part' : `Fusionner (+${quantity})`}
                   </button>
@@ -1853,19 +1851,19 @@ export function VoiceAddModal({
                   />
                 </div>
                 {(draft.aiFoodPairings.length > 0 || draft.aiDecantingAdvice || draft.aiEstimationNote) && (
-                  <div className="sm:col-span-2 rounded-xl border border-white/[0.06] bg-[#161310] p-3.5 text-xs space-y-1.5 text-[#bdb2a5]">
+                  <div className="sm:col-span-2 rounded-xl border border-cellar-border bg-cellar-elevated/75 p-3.5 text-xs space-y-1.5 text-cellar-secondary">
                     {draft.aiDecantingAdvice && (
                       <div>
-                        <strong className="text-[#f4efe8]">Carafage :</strong> {draft.aiDecantingAdvice}
+                        <strong className="text-cellar-text">Carafage :</strong> {draft.aiDecantingAdvice}
                       </div>
                     )}
                     {draft.aiFoodPairings.length > 0 && (
                       <div>
-                        <strong className="text-[#f4efe8]">Accords :</strong> {draft.aiFoodPairings.join(', ')}
+                        <strong className="text-cellar-text">Accords :</strong> {draft.aiFoodPairings.join(', ')}
                       </div>
                     )}
                     {draft.aiEstimationNote && (
-                      <div className="text-[#8e8276] italic">{draft.aiEstimationNote}</div>
+                      <div className="text-cellar-muted italic">{draft.aiEstimationNote}</div>
                     )}
                   </div>
                 )}
@@ -1873,11 +1871,11 @@ export function VoiceAddModal({
             </div>
 
             {/* Footer */}
-            <div className="px-5 md:px-6 py-4 border-t border-white/[0.06] bg-[#0e0c0b] flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="px-5 md:px-6 py-4 border-t border-cellar-border-soft bg-cellar-elevated/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => setStep('placement')}
-                className="min-h-[40px] px-3 rounded-full text-xs text-[#bdb2a5] hover:text-[#f4efe8] inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[40px] px-3 rounded-full text-xs text-cellar-secondary hover:text-cellar-text inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Modifier le casier</span>
@@ -1886,7 +1884,7 @@ export function VoiceAddModal({
               <button
                 type="submit"
                 disabled={!draft.nom.trim()}
-                className="min-h-[40px] px-5 rounded-full bg-[#7c2434] hover:bg-[#932c3f] disabled:opacity-40 text-sm font-medium text-[#f4efe8] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="min-h-[40px] px-5 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover disabled:opacity-40 text-sm font-medium text-[#fffaf5] inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <Check className="w-4 h-4" aria-hidden="true" />
                 <span>

@@ -103,7 +103,7 @@ export function SommelierView({
   return (
     <div className="space-y-8">
       {/* Atmospheric cellar banner */}
-      <section className="relative rounded-2xl overflow-hidden border border-white/[0.06] min-h-[190px] md:min-h-[220px] flex items-end bg-[#12100e]">
+      <section className="relative rounded-2xl overflow-hidden border border-cellar-border min-h-[190px] md:min-h-[220px] flex items-end bg-[#0d0f12] shadow-sm">
         <img
           src={HERO_IMG}
           alt="Verre de vin dans une cave sombre éclairée à la bougie"
@@ -112,24 +112,24 @@ export function SommelierView({
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#0b0a09]/95 via-[#0b0a09]/75 to-[#0b0a09]/30"
+          className="absolute inset-0 bg-gradient-to-r from-[#0d0f12]/92 via-[#0d0f12]/72 to-[#0d0f12]/30"
         />
         <div className="relative z-10 p-6 md:p-8 max-w-2xl space-y-2">
-          <h1 className="font-serif text-3xl md:text-[42px] font-medium text-[#f4efe8] tracking-tight text-balance leading-tight">
+          <h1 className="font-serif text-3xl md:text-[42px] font-medium text-[#f5f6f8] tracking-tight text-balance leading-tight">
             Sommelier de votre cave
           </h1>
-          <p className="text-sm text-[#d4cabd] leading-relaxed">
+          <p className="text-sm text-[#d8dce3] leading-relaxed">
             Accords mets-vins calculés exclusivement à partir de votre stock réel disponible.
-            Actuellement <span className="font-mono tabular-nums text-[#d9bd86]">{compactStock.length}</span>{' '}
+            Actuellement <span className="font-mono tabular-nums text-[#dfb976]">{compactStock.length}</span>{' '}
             {compactStock.length > 1 ? 'références éligibles' : 'référence éligible'} selon le périmètre choisi.
           </p>
         </div>
       </section>
 
       {/* Form */}
-      <form onSubmit={handleAsk} className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-5 md:p-7 space-y-6">
+      <form onSubmit={handleAsk} className="rounded-2xl border border-cellar-border bg-cellar-surface p-5 md:p-7 space-y-6 shadow-xs">
         <div>
-          <label htmlFor="sommelier-dish" className="block text-sm font-medium text-[#f4efe8] mb-2.5">
+          <label htmlFor="sommelier-dish" className="block text-sm font-medium text-cellar-text mb-2.5">
             Quel plat ou menu préparez-vous ?
           </label>
           <textarea
@@ -138,7 +138,7 @@ export function SommelierView({
             value={dishText}
             onChange={(e) => setDishText(e.target.value)}
             placeholder="Ex : Carré d’agneau en croûte d’herbes, gratin dauphinois et jus court au thym…"
-            className="w-full rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none p-3.5 text-sm text-[#f4efe8] placeholder:text-[#8e8276] transition-colors"
+            className="w-full rounded-xl bg-cellar-input border border-cellar-border focus:border-cellar-gold/70 focus:outline-none p-3.5 text-sm text-cellar-text placeholder:text-cellar-muted transition-colors"
           />
           <div className="flex flex-wrap gap-2 mt-3">
             {EXAMPLE_DISHES.map((ex) => (
@@ -146,7 +146,7 @@ export function SommelierView({
                 key={ex.label}
                 type="button"
                 onClick={() => setDishText(ex.prompt)}
-                className="text-[11px] text-[#bdb2a5] hover:text-[#f4efe8] px-3 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.07] hover:border-[#c9a86c]/40 transition-colors cursor-pointer"
+                className="text-[11px] text-cellar-secondary hover:text-cellar-text px-3 py-1.5 rounded-full bg-cellar-elevated/70 border border-cellar-border hover:border-cellar-gold/45 transition-colors cursor-pointer"
               >
                 {ex.label}
               </button>
@@ -155,17 +155,17 @@ export function SommelierView({
         </div>
 
         {/* Options grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-white/[0.06]">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-cellar-border-soft">
           <div className="space-y-2">
-            <span className="block text-xs text-[#9a8d80]">Périmètre de stock</span>
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#0b0a09] border border-white/[0.06]">
+            <span className="block text-xs text-cellar-muted">Périmètre de stock</span>
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-cellar-elevated border border-cellar-border">
               <button
                 type="button"
                 onClick={() => setMode('ready')}
                 className={`min-h-[40px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                   mode === 'ready'
-                    ? 'bg-white/[0.08] text-[#f4efe8]'
-                    : 'text-[#9a8d80] hover:text-[#f4efe8]'
+                    ? 'bg-cellar-surface text-cellar-text shadow-xs'
+                    : 'text-cellar-muted hover:text-cellar-text'
                 }`}
               >
                 Prêt à boire
@@ -175,8 +175,8 @@ export function SommelierView({
                 onClick={() => setMode('all')}
                 className={`min-h-[40px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                   mode === 'all'
-                    ? 'bg-white/[0.08] text-[#f4efe8]'
-                    : 'text-[#9a8d80] hover:text-[#f4efe8]'
+                    ? 'bg-cellar-surface text-cellar-text shadow-xs'
+                    : 'text-cellar-muted hover:text-cellar-text'
                 }`}
               >
                 Tout le stock
@@ -185,8 +185,8 @@ export function SommelierView({
           </div>
 
           <div className="space-y-2">
-            <span className="block text-xs text-[#9a8d80]">Occasion</span>
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#0b0a09] border border-white/[0.06]">
+            <span className="block text-xs text-cellar-muted">Occasion</span>
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-cellar-elevated border border-cellar-border">
               {[
                 { id: 'daily', label: 'Quotidien' },
                 { id: 'family', label: 'Famille' },
@@ -198,8 +198,8 @@ export function SommelierView({
                   onClick={() => setOccasion(opt.id as 'daily' | 'family' | 'grand')}
                   className={`min-h-[40px] px-2 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap truncate ${
                     occasion === opt.id
-                      ? 'bg-white/[0.08] text-[#f4efe8]'
-                      : 'text-[#9a8d80] hover:text-[#f4efe8]'
+                      ? 'bg-cellar-surface text-cellar-text shadow-xs'
+                      : 'text-cellar-muted hover:text-cellar-text'
                   }`}
                 >
                   {opt.label}
@@ -215,9 +215,9 @@ export function SommelierView({
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="min-h-[42px] px-4 rounded-full border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06] text-xs font-medium text-[#f4efe8] inline-flex items-center gap-2 transition-colors cursor-pointer"
+              className="min-h-[42px] px-4 rounded-full border border-cellar-border bg-cellar-elevated/60 hover:bg-cellar-hover text-xs font-medium text-cellar-text inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <Camera className="w-4 h-4 text-[#c9a86c]" aria-hidden="true" />
+              <Camera className="w-4 h-4 text-cellar-gold" aria-hidden="true" />
               <span>{imageDataUrl ? 'Changer photo du menu' : 'Photo de menu'}</span>
             </button>
             <input
@@ -229,16 +229,16 @@ export function SommelierView({
               className="hidden"
             />
             {imageDataUrl && (
-              <div className="flex items-center gap-2 text-xs text-[#bdb2a5]">
+              <div className="flex items-center gap-2 text-xs text-cellar-secondary">
                 <img
                   src={imageDataUrl}
                   alt="Aperçu du menu"
-                  className="w-10 h-10 rounded-lg object-cover border border-white/[0.1]"
+                  className="w-10 h-10 rounded-lg object-cover border border-cellar-border"
                 />
                 <button
                   type="button"
                   onClick={() => setImageDataUrl('')}
-                  className="text-[#c77d88] hover:underline cursor-pointer"
+                  className="text-[#a32037] dark:text-[#f094a3] hover:underline cursor-pointer"
                 >
                   Retirer
                 </button>
@@ -249,7 +249,7 @@ export function SommelierView({
           <button
             type="submit"
             disabled={loading || compactStock.length === 0}
-            className="min-h-[44px] px-6 rounded-full bg-[#7c2434] hover:bg-[#932c3f] disabled:opacity-45 disabled:cursor-not-allowed text-sm font-medium text-[#f4efe8] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] px-6 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover disabled:opacity-45 disabled:cursor-not-allowed text-sm font-medium text-[#fffaf5] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
           >
             {loading ? (
               <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -263,10 +263,10 @@ export function SommelierView({
         {mode === 'ready' && compactStock.length === 0 && (
           <div
             role="status"
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-[#e6c79c] bg-[#211a12] border border-[#c9a86c]/35 rounded-xl p-3.5"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-[#755419] dark:text-[#e6c79c] bg-amber-50 dark:bg-[#211a12] border border-amber-300 dark:border-[#c9a86c]/35 rounded-xl p-3.5"
           >
             <div className="flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#c9a86c]" aria-hidden="true" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-cellar-gold" aria-hidden="true" />
               <span>
                 Aucune bouteille en stock n’a encore d’apogée « À boire » ou « À point ».
               </span>
@@ -274,7 +274,7 @@ export function SommelierView({
             <button
               type="button"
               onClick={() => setMode('all')}
-              className="min-h-[40px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] text-xs font-semibold text-[#14110e] whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] text-xs font-semibold text-[#17130d] whitespace-nowrap shrink-0 cursor-pointer"
             >
               Chercher dans tout le stock
             </button>
@@ -284,7 +284,7 @@ export function SommelierView({
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 text-sm text-[#f29aa7] bg-[#2a1518] border border-[#702a36] rounded-lg p-3.5"
+            className="flex items-start gap-2.5 text-sm text-[#8b2635] dark:text-[#f29aa7] bg-rose-50 dark:bg-[#2a1518] border border-rose-200 dark:border-[#702a36] rounded-lg p-3.5"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{error}</span>
@@ -296,11 +296,11 @@ export function SommelierView({
       {result && (
         <section className="space-y-5">
           <div className="space-y-1">
-            <h2 className="font-serif text-2xl font-semibold text-[#f4efe8]">
+            <h2 className="font-serif text-2xl font-semibold text-cellar-text">
               Sélection du Sommelier
             </h2>
             {result.dish_summary && (
-              <p className="text-sm text-[#bdb2a5]">{result.dish_summary}</p>
+              <p className="text-sm text-cellar-secondary">{result.dish_summary}</p>
             )}
           </div>
 
@@ -311,11 +311,11 @@ export function SommelierView({
               return (
                 <article
                   key={`${p.idVin}-${idx}`}
-                  className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-5 flex flex-col justify-between gap-4"
+                  className="rounded-2xl border border-cellar-border bg-cellar-surface p-5 flex flex-col justify-between gap-4 shadow-xs"
                 >
                   <div className="space-y-4">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-medium text-[#d9bd86]">{p.match_level}</span>
+                      <span className="font-medium text-cellar-gold">{p.match_level}</span>
                       <span className={tok.textAccent}>
                         {wine?.couleur ?? ''} {p.millesime ? `· ${p.millesime}` : ''}
                       </span>
@@ -324,38 +324,38 @@ export function SommelierView({
                     <div className="flex items-start gap-3.5">
                       {wine && <WineBottleThumb wine={wine} size="md" />}
                       <div className="min-w-0 pt-0.5">
-                        <h3 className="font-serif text-xl font-medium text-[#f4efe8] leading-snug">
+                        <h3 className="font-serif text-xl font-medium text-cellar-text leading-snug">
                           {wine?.nom ?? p.nom}
                         </h3>
                         {wine && (
-                          <p className="text-xs text-[#8e8276] mt-1 leading-relaxed">
+                          <p className="text-xs text-cellar-muted mt-1 leading-relaxed">
                             {[wine.producteur, wine.appellation].filter(Boolean).join(' · ')}
                           </p>
                         )}
                       </div>
                     </div>
 
-                    <p className="text-sm text-[#dfd7cc] leading-relaxed">{p.reason}</p>
+                    <p className="text-sm text-cellar-secondary leading-relaxed">{p.reason}</p>
 
-                    <div className="pt-3 border-t border-white/[0.06] space-y-1.5 text-xs text-[#bdb2a5]">
+                    <div className="pt-3 border-t border-cellar-border-soft space-y-1.5 text-xs text-cellar-secondary">
                       <div className="flex items-center gap-2">
-                        <Thermometer className="w-3.5 h-3.5 text-[#c9a86c] shrink-0" aria-hidden="true" />
+                        <Thermometer className="w-3.5 h-3.5 text-cellar-gold shrink-0" aria-hidden="true" />
                         <span>Service : {p.serving_temp}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Clock className="w-3.5 h-3.5 text-[#c9a86c] shrink-0" aria-hidden="true" />
+                        <Clock className="w-3.5 h-3.5 text-cellar-gold shrink-0" aria-hidden="true" />
                         <span>Carafage : {p.decanting_advice}</span>
                       </div>
-                      {p.tip && <p className="text-[#9e9183] italic pt-1">{p.tip}</p>}
+                      {p.tip && <p className="text-cellar-muted italic pt-1">{p.tip}</p>}
                     </div>
                   </div>
 
                   {wine && (
-                    <div className="flex items-center gap-2 pt-3 border-t border-white/[0.06]">
+                    <div className="flex items-center gap-2 pt-3 border-t border-cellar-border-soft">
                       <button
                         type="button"
                         onClick={() => onLocateWine(wine)}
-                        className="flex-1 min-h-[40px] px-3 rounded-full border border-white/[0.08] bg-white/[0.03] hover:border-[#c9a86c]/50 text-xs text-[#e0c38e] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        className="flex-1 min-h-[40px] px-3 rounded-full border border-cellar-border bg-cellar-elevated/55 hover:border-cellar-gold/55 text-xs text-cellar-gold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Voir dans la cave</span>
@@ -364,7 +364,7 @@ export function SommelierView({
                         type="button"
                         disabled={wine.stock <= 0}
                         onClick={() => onConsumeWine(wine)}
-                        className="min-h-[40px] px-3.5 rounded-full bg-[#7c2434] hover:bg-[#932c3f] disabled:opacity-40 text-xs font-medium text-[#f4efe8] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                        className="min-h-[40px] px-3.5 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover disabled:opacity-40 text-xs font-medium text-[#fffaf5] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Sortir (-1)</span>
@@ -377,7 +377,7 @@ export function SommelierView({
           </div>
 
           {result.general_note && (
-            <p className="text-xs text-[#a39688] italic">{result.general_note}</p>
+            <p className="text-xs text-cellar-muted italic">{result.general_note}</p>
           )}
         </section>
       )}

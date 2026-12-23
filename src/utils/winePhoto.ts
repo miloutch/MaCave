@@ -190,42 +190,59 @@ export interface RackCapsuleStyle {
   innerCap: string;
   textColor: string;
   highlightColor: string;
+  bottleGlass: string;
+  glassRim: string;
 }
 
 /**
- * Realistic top-down / face-on bottle neck & foil capsule CSS gradients
- * for PLOC-style bottle rack view.
+ * Realistic 3D horizontal bottle shoulder + forward foil neck capsule gradients
+ * for architectural wine-cave rack views.
  */
 export const RACK_CAPSULE_STYLES: Record<WineColor, RackCapsuleStyle> = {
   Rouge: {
-    outerRing: 'radial-gradient(circle at 35% 30%, #2f1a1d 0%, #1a0d10 65%, #0c0607 100%)',
-    innerCap: 'radial-gradient(circle at 34% 28%, #a6344b 0%, #6e1c2e 58%, #3f0e19 100%)',
-    textColor: 'text-[#f7e7ea]',
-    highlightColor: 'rgba(227, 130, 148, 0.35)',
+    outerRing: 'radial-gradient(circle at 38% 30%, #3b1c22 0%, #1d0c10 66%, #0a0406 100%)',
+    innerCap: 'radial-gradient(circle at 36% 28%, #ba3c55 0%, #781d31 58%, #3e0b17 100%)',
+    textColor: 'text-[#faecef]',
+    highlightColor: 'rgba(240, 148, 166, 0.44)',
+    bottleGlass:
+      'radial-gradient(circle at 50% 42%, #291c18 0%, #181310 46%, #0b0a09 82%, #050505 100%)',
+    glassRim: 'rgba(245, 206, 138, 0.34)',
   },
   Blanc: {
-    outerRing: 'radial-gradient(circle at 35% 30%, #3d3621 0%, #211d11 65%, #100e08 100%)',
-    innerCap: 'radial-gradient(circle at 34% 28%, #dfc373 0%, #a68b3d 60%, #695521 100%)',
+    outerRing: 'radial-gradient(circle at 38% 30%, #443b22 0%, #241f11 66%, #0e0c07 100%)',
+    innerCap: 'radial-gradient(circle at 36% 28%, #e8cb76 0%, #ae903a 58%, #67521c 100%)',
     textColor: 'text-[#1c1608]',
-    highlightColor: 'rgba(242, 221, 152, 0.45)',
+    highlightColor: 'rgba(255, 238, 174, 0.55)',
+    bottleGlass:
+      'radial-gradient(circle at 50% 42%, #2a2c1c 0%, #1a1b11 48%, #0d0e09 82%, #060705 100%)',
+    glassRim: 'rgba(248, 224, 156, 0.38)',
   },
   Rosé: {
-    outerRing: 'radial-gradient(circle at 35% 30%, #463234 0%, #24191b 65%, #120c0d 100%)',
-    innerCap: 'radial-gradient(circle at 34% 28%, #dfa1ab 0%, #ad6473 60%, #6b3642 100%)',
+    outerRing: 'radial-gradient(circle at 38% 30%, #4a3336 0%, #26191b 66%, #110a0b 100%)',
+    innerCap: 'radial-gradient(circle at 36% 28%, #e5a5b0 0%, #b16575 58%, #6a3340 100%)',
     textColor: 'text-[#fff3f5]',
-    highlightColor: 'rgba(240, 189, 198, 0.4)',
+    highlightColor: 'rgba(245, 198, 207, 0.48)',
+    bottleGlass:
+      'radial-gradient(circle at 50% 42%, #352726 0%, #211818 48%, #100c0d 82%, #070506 100%)',
+    glassRim: 'rgba(248, 212, 186, 0.36)',
   },
   Effervescent: {
-    outerRing: 'radial-gradient(circle at 35% 30%, #2c2d23 0%, #181812 65%, #0b0b08 100%)',
-    innerCap: 'radial-gradient(circle at 34% 28%, #e8dec0 0%, #b5a77e 58%, #73684a 100%)',
-    textColor: 'text-[#1f1b10]',
-    highlightColor: 'rgba(245, 236, 206, 0.5)',
+    outerRing: 'radial-gradient(circle at 38% 30%, #313326 0%, #1a1b13 66%, #0a0a07 100%)',
+    innerCap: 'radial-gradient(circle at 36% 28%, #efe4c2 0%, #bcad80 58%, #746948 100%)',
+    textColor: 'text-[#1d190e]',
+    highlightColor: 'rgba(255, 246, 214, 0.58)',
+    bottleGlass:
+      'radial-gradient(circle at 50% 42%, #232a1d 0%, #141911 48%, #0a0d09 82%, #050605 100%)',
+    glassRim: 'rgba(250, 232, 178, 0.4)',
   },
   Liquoreux: {
-    outerRing: 'radial-gradient(circle at 35% 30%, #3d2c19 0%, #21170c 65%, #100b05 100%)',
-    innerCap: 'radial-gradient(circle at 34% 28%, #e6a455 0%, #ab6a21 60%, #633a0d 100%)',
-    textColor: 'text-[#fff5e6]',
-    highlightColor: 'rgba(245, 192, 120, 0.45)',
+    outerRing: 'radial-gradient(circle at 38% 30%, #442f19 0%, #24180c 66%, #0e0904 100%)',
+    innerCap: 'radial-gradient(circle at 36% 28%, #eca958 0%, #b46e21 58%, #62370b 100%)',
+    textColor: 'text-[#fff6e9]',
+    highlightColor: 'rgba(252, 206, 134, 0.5)',
+    bottleGlass:
+      'radial-gradient(circle at 50% 42%, #332515 0%, #1e160c 48%, #0f0b06 82%, #060403 100%)',
+    glassRim: 'rgba(250, 208, 138, 0.4)',
   },
 };
 

@@ -9,7 +9,22 @@
     <meta property="og:description" content="Gestionnaire de cave à vin local compatible PLOC avec plan 2D interactif, recherche instantanée, statistiques et accords mets-vins Sommelier." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0f0e0d" />
+    <meta name="theme-color" content="#0d0f12" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('caveau_theme');
+          var isLight = saved === 'light';
+          if (isLight) {
+            document.documentElement.classList.remove('dark');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#f7f4ee');
+          } else {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -17,7 +32,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#0f0e0d] text-[#f4efe8] antialiased selection:bg-[#7d2233] selection:text-[#f4efe8]">
+  <body class="antialiased selection:bg-[#8b2635] selection:text-[#fffaf5]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

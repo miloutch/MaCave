@@ -12,6 +12,8 @@ import {
   Wrench,
   Plus,
   Mic,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import type {
   AppTab,
@@ -62,6 +64,8 @@ import { ConsumeConfirmModal } from './components/ConsumeConfirmModal';
 import { RealPhotoPickerModal } from './components/RealPhotoPickerModal';
 import { ZoneModal } from './components/ZoneModal';
 import { ToastHost, type ToastItem, type ToastKind } from './components/ToastHost';
+
+type ThemeMode = 'light' | 'dark';
 
 const REFERENCE_VINS_CSV_URL = '/assets/aistudio/Vins__2__380c49f9.csv';
 
@@ -117,6 +121,33 @@ export default function App() {
   const [zoneModalOpen, setZoneModalOpen] = useState(false);
   const [editingZone, setEditingZone] = useState<CellarZone | null>(null);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem('caveau_theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch {
+      // ignore
+    }
+    return 'dark';
+  });
+
+  useEffect(() => {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', isDark ? '#0d0f12' : '#f7f4ee');
+    }
+    try {
+      localStorage.setItem('caveau_theme', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
   const [pendingConsume, setPendingConsume] = useState<{
     wine: Wine;
     preferredSlot?: CellarSlot;
@@ -1111,15 +1142,15 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0b0a09] text-[#f4efe8] flex flex-col">
-      {/* Top Bar Contract: [Brand] — [5 single-line nav links] — [1 primary action] */}
-      <header className="sticky top-0 z-30 h-14 md:h-16 bg-[#0b0a09]/88 backdrop-blur-md border-b border-white/[0.06]">
-        <div className="max-w-7xl mx-auto h-full px-4 md:px-8 flex items-center justify-between gap-8">
+    <div className="min-h-screen bg-cellar-bg text-cellar-text flex flex-col">
+      {/* Top Bar Contract: [Brand] — [5 single-line nav links] — [Actions] */}
+      <header className="sticky top-0 z-30 h-14 md:h-16 bg-cellar-bg/92 backdrop-blur-md border-b border-cellar-border-soft">
+        <div className="max-w-7xl mx-auto h-full px-4 md:px-8 flex items-center justify-between gap-4 md:gap-8">
           {/* Zone 1: Single wordmark */}
           <button
             type="button"
             onClick={() => navigateToTab('cave')}
-            className="font-serif text-[26px] font-medium tracking-tight text-[#f4efe8] whitespace-nowrap shrink-0 cursor-pointer"
+            className="font-serif text-[26px] font-medium tracking-tight text-cellar-text whitespace-nowrap shrink-0 cursor-pointer"
           >
             Caveau
           </button>
@@ -1135,14 +1166,14 @@ export default function App() {
                   onClick={() => navigateToTab(item.id)}
                   aria-current={active ? 'page' : undefined}
                   className={`relative py-1 text-[13px] font-medium tracking-wide transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active ? 'text-[#f4efe8]' : 'text-[#8e8276] hover:text-[#e6dfd5]'
+                    active ? 'text-cellar-text' : 'text-cellar-muted hover:text-cellar-text'
                   }`}
                 >
                   {item.label}
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute left-0 right-0 -bottom-[2px] h-[1.5px] bg-[#c9a86c] rounded-full"
+                      className="absolute left-0 right-0 -bottom-[2px] h-[1.5px] bg-cellar-gold rounded-full"
                     />
                   )}
                 </button>
@@ -1150,14 +1181,29 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Voice command & primary CTA */}
+          {/* Zone 3: Theme switch, Voice command & primary CTA */}
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-pressed={theme === 'dark'}
+              aria-label={theme === 'dark' ? 'Passer en mode jour' : 'Passer en mode nuit'}
+              title={theme === 'dark' ? 'Mode jour (Pierre de Tuffeau)' : 'Mode nuit (Salon Nocturne)'}
+              data-testid="theme-toggle"
+              className="min-h-[40px] min-w-[40px] rounded-full border border-cellar-border bg-cellar-surface hover:bg-cellar-elevated text-cellar-gold inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Moon className="w-4 h-4 shrink-0" aria-hidden="true" />
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setVoiceModalOpen(true)}
               aria-label="Commande vocale : ajouter ou sortir des bouteilles"
               title="Commande vocale (ajouter ou supprimer)"
-              className="min-h-[40px] min-w-[40px] md:px-3.5 rounded-full border border-white/[0.1] bg-[#1b1613] hover:border-[#c9a86c]/55 hover:bg-[#241d18] text-xs font-medium text-[#e3c994] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] min-w-[40px] md:px-3.5 rounded-full border border-cellar-border bg-cellar-surface hover:border-cellar-gold/55 hover:bg-cellar-elevated text-xs font-medium text-cellar-gold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Mic className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">Voix</span>
@@ -1165,7 +1211,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleOpenAddWineHeader}
-              className="min-h-[40px] px-4 rounded-full bg-[#7c2434] hover:bg-[#932c3f] text-xs font-medium text-[#f4efe8] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] px-4 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover text-xs font-medium text-[#fffaf5] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">Ajouter un vin</span>
@@ -1177,6 +1223,7 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 md:px-8 pt-7 md:pt-10 pb-24 md:pb-16">
+
         {activeTab === 'cave' && (
           <CaveView
             zones={cellar.zones}
@@ -1299,7 +1346,7 @@ export default function App() {
       {/* Mobile Fixed Bottom Navigation (5 tabs, <= 64px height so top+bottom <= 15% of 844px) */}
       <nav
         aria-label="Navigation mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#0b0a09]/95 backdrop-blur-md border-t border-white/[0.06] pb-safe"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-cellar-bg/95 backdrop-blur-md border-t border-cellar-border-soft pb-safe"
       >
         <div className="grid grid-cols-5 h-16">
           {NAV_ITEMS.map((item) => {
@@ -1312,7 +1359,7 @@ export default function App() {
                 onClick={() => navigateToTab(item.id)}
                 aria-current={active ? 'page' : undefined}
                 className={`flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                  active ? 'text-[#e0c38e]' : 'text-[#9a8d80]'
+                  active ? 'text-cellar-gold' : 'text-cellar-muted'
                 }`}
               >
                 <Icon className="w-5 h-5" aria-hidden="true" />

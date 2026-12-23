@@ -310,8 +310,8 @@ export function WineFormModal({
   };
 
   const inputCls =
-    'w-full min-h-[42px] rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none px-3.5 py-2 text-sm text-[#f4efe8] placeholder:text-[#8e8276] transition-colors';
-  const labelCls = 'block text-xs text-[#b8aca0] mb-1';
+    'w-full min-h-[42px] rounded-xl bg-cellar-input border border-cellar-border focus:border-cellar-gold focus:outline-none px-3.5 py-2 text-sm text-cellar-text placeholder:text-cellar-muted transition-colors';
+  const labelCls = 'block text-xs text-cellar-secondary mb-1';
 
   return (
     <div
@@ -323,16 +323,16 @@ export function WineFormModal({
         aria-modal="true"
         aria-label={isEditing ? 'Modifier le vin' : 'Ajouter un vin'}
         onClick={(e) => e.stopPropagation()}
-        className="w-full h-full md:h-auto md:max-h-[90vh] md:max-w-2xl bg-[#12100e] md:border md:border-white/[0.08] md:rounded-2xl flex flex-col shadow-2xl overflow-hidden"
+        className="w-full h-full md:h-auto md:max-h-[90vh] md:max-w-2xl bg-cellar-surface md:border md:border-cellar-border md:rounded-2xl flex flex-col shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="px-5 md:px-6 py-4 border-b border-white/[0.06] flex items-center justify-between gap-4 shrink-0">
+        <div className="px-5 md:px-6 py-4 border-b border-cellar-border-soft flex items-center justify-between gap-4 shrink-0">
           <div>
-            <h2 className="font-serif text-2xl font-semibold text-[#f4efe8]">
+            <h2 className="font-serif text-2xl font-semibold text-cellar-text">
               {isEditing ? 'Modifier la référence' : 'Ajouter un vin'}
             </h2>
             {targetSlot && !isEditing && (
-              <p className="text-xs font-mono tabular-nums text-[#c8a56a] mt-0.5">
+              <p className="text-xs font-mono tabular-nums text-cellar-gold mt-0.5">
                 Emplacement : {targetSlot.zoneName} · L{targetSlot.ligne} C{targetSlot.colonne}
               </p>
             )}
@@ -341,7 +341,7 @@ export function WineFormModal({
             type="button"
             onClick={onClose}
             aria-label="Fermer la fenêtre"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#8a7e72] hover:text-[#f4efe8] hover:bg-[#24201d] transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-cellar-muted hover:text-cellar-text hover:bg-cellar-hover transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -349,14 +349,14 @@ export function WineFormModal({
 
         {/* Optional tab switcher when clicking an empty slot with unplaced bottles available */}
         {canPickUnplaced && (
-          <div className="px-5 md:px-6 pt-3 flex gap-2 border-b border-[#26211d] shrink-0">
+          <div className="px-5 md:px-6 pt-3 flex gap-2 border-b border-cellar-border-soft shrink-0">
             <button
               type="button"
               onClick={() => setMode('unplaced')}
               className={`pb-2.5 px-1 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                 mode === 'unplaced'
-                  ? 'border-[#c8a56a] text-[#f4efe8]'
-                  : 'border-transparent text-[#8a7e72] hover:text-[#bdb2a5]'
+                  ? 'border-cellar-gold text-cellar-text'
+                  : 'border-transparent text-cellar-muted hover:text-cellar-secondary'
               }`}
             >
               À placer ({unplacedBottles.length})
@@ -366,8 +366,8 @@ export function WineFormModal({
               onClick={() => setMode('form')}
               className={`pb-2.5 px-1 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                 mode === 'form'
-                  ? 'border-[#c8a56a] text-[#f4efe8]'
-                  : 'border-transparent text-[#8a7e72] hover:text-[#bdb2a5]'
+                  ? 'border-cellar-gold text-cellar-text'
+                  : 'border-transparent text-cellar-muted hover:text-cellar-secondary'
               }`}
             >
               Nouveau vin
@@ -378,9 +378,9 @@ export function WineFormModal({
         {/* Body */}
         {mode === 'unplaced' && targetSlot ? (
           <div className="flex-1 overflow-y-auto p-5 md:p-6 space-y-2">
-            <p className="text-xs text-[#bdb2a5] mb-3">
+            <p className="text-xs text-cellar-secondary mb-3">
               Cliquez sur une bouteille en attente pour la placer directement en{' '}
-              <span className="font-mono text-[#c8a56a]">
+              <span className="font-mono text-cellar-gold">
                 {targetSlot.zoneName} · L{targetSlot.ligne} C{targetSlot.colonne}
               </span>
               .
@@ -392,18 +392,18 @@ export function WineFormModal({
                   key={item.id}
                   type="button"
                   onClick={() => onPlaceUnplaced(item.id, targetSlot)}
-                  className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-lg bg-[#1d1a18] hover:bg-[#272320] border border-[#302a26] hover:border-[#c8a56a]/60 text-left transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-lg bg-cellar-elevated hover:bg-cellar-hover border border-cellar-border hover:border-cellar-gold text-left transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-[#f4efe8] truncate">
+                    <div className="text-sm font-medium text-cellar-text truncate">
                       {item.nomDuVin}
                     </div>
-                    <div className="text-xs text-[#bdb2a5] mt-0.5">
+                    <div className="text-xs text-cellar-secondary mt-0.5">
                       {w?.couleur ?? 'Rouge'} · {w?.appellation || w?.region || 'Cave'}
                       {item.millesime ? ` · ${item.millesime}` : ''}
                     </div>
                   </div>
-                  <span className="shrink-0 flex items-center gap-1 text-xs text-[#c8a56a] font-medium">
+                  <span className="shrink-0 flex items-center gap-1 text-xs text-cellar-gold font-medium">
                     <Package className="w-3.5 h-3.5" aria-hidden="true" />
                     Placer
                   </span>
@@ -415,13 +415,13 @@ export function WineFormModal({
           <form onSubmit={handleSubmit} className="flex-1 flex flex-col overflow-hidden">
             <div className="flex-1 overflow-y-auto px-5 md:px-6 py-5 space-y-5">
               {/* Bottle photo row */}
-              <div className="flex items-center gap-4 p-3.5 rounded-xl bg-[#0b0a09] border border-white/[0.06]">
+              <div className="flex items-center gap-4 p-3.5 rounded-xl bg-cellar-elevated/70 border border-cellar-border">
                 <WineBottleThumb wine={previewWineObj} size="sm" />
                 <div className="flex-1 min-w-0 space-y-1">
-                  <div className="text-xs font-medium text-[#f4efe8]">
+                  <div className="text-xs font-medium text-cellar-text">
                     Photo de la bouteille
                   </div>
-                  <p className="text-[11px] text-[#8e8276]">
+                  <p className="text-[11px] text-cellar-muted">
                     {form.photoUrl
                       ? form.photoSource === 'web' && form.photoSourceDomain
                         ? `Vraie étiquette enregistrée localement (${form.photoSourceDomain}).`
@@ -433,7 +433,7 @@ export function WineFormModal({
                       type="button"
                       disabled={!form.nom.trim() && !form.producteur.trim()}
                       onClick={() => setPhotoPickerOpen(true)}
-                      className="text-xs font-medium text-[#e3c994] hover:text-[#f4efe8] disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
+                      className="text-xs font-medium text-cellar-gold hover:text-cellar-text disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Chercher la vraie étiquette</span>
@@ -441,7 +441,7 @@ export function WineFormModal({
                     <button
                       type="button"
                       onClick={() => photoFileInputRef.current?.click()}
-                      className="text-xs text-[#bdb2a5] hover:text-[#f4efe8] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="text-xs text-cellar-secondary hover:text-cellar-text inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Camera className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{form.photoUrl ? 'Importer fichier' : 'Importer'}</span>
@@ -457,7 +457,7 @@ export function WineFormModal({
                             photoSourceDomain: undefined,
                           }))
                         }
-                        className="text-xs text-[#c77d88] hover:underline cursor-pointer"
+                        className="text-xs text-[#a32037] dark:text-[#c77d88] hover:underline cursor-pointer"
                       >
                         Retirer
                       </button>
@@ -474,16 +474,16 @@ export function WineFormModal({
               </div>
 
               {/* Gemini assistant toggle panel */}
-              <div className="rounded-xl border border-[#c9a86c]/25 bg-[#171411] p-4 space-y-3">
+              <div className="rounded-xl border border-cellar-gold/30 bg-cellar-elevated/70 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-sm font-medium text-[#e0c38e]">
-                    <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <div className="flex items-center gap-2 text-sm font-medium text-cellar-gold-soft">
+                    <Sparkles className="w-4 h-4 shrink-0 text-cellar-gold" aria-hidden="true" />
                     <span>Rechercher / Compléter avec Gemini</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setShowGemini((s) => !s)}
-                    className="text-xs text-[#c8a56a] hover:text-[#e0c38e] underline cursor-pointer whitespace-nowrap"
+                    className="text-xs text-cellar-gold hover:text-cellar-text underline cursor-pointer whitespace-nowrap"
                   >
                     {showGemini ? 'Masquer' : 'Ouvrir'}
                   </button>
@@ -503,9 +503,9 @@ export function WineFormModal({
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="min-h-[38px] px-3 flex items-center justify-center gap-1.5 rounded-lg border border-[#3a332e] bg-[#24201d] hover:bg-[#2f2925] text-xs text-[#f4efe8] whitespace-nowrap shrink-0 cursor-pointer"
+                        className="min-h-[38px] px-3 flex items-center justify-center gap-1.5 rounded-lg border border-cellar-border bg-cellar-surface hover:bg-cellar-hover text-xs text-cellar-text whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        <Camera className="w-3.5 h-3.5 text-[#c8a56a]" aria-hidden="true" />
+                        <Camera className="w-3.5 h-3.5 text-cellar-gold" aria-hidden="true" />
                         <span>{aiImageUrl ? 'Changer photo' : 'Photo étiquette'}</span>
                       </button>
                       <input
@@ -519,17 +519,17 @@ export function WineFormModal({
                     </div>
 
                     {aiImageUrl && (
-                      <div className="flex items-center gap-3 text-xs text-[#bdb2a5]">
+                      <div className="flex items-center gap-3 text-xs text-cellar-secondary">
                         <img
                           src={aiImageUrl}
                           alt="Aperçu de l’étiquette"
-                          className="w-12 h-12 rounded object-cover border border-[#302a26]"
+                          className="w-12 h-12 rounded object-cover border border-cellar-border"
                         />
                         <span>Photo d’étiquette prête pour l’analyse.</span>
                         <button
                           type="button"
                           onClick={() => setAiImageUrl('')}
-                          className="text-[#c77d88] hover:underline ml-auto cursor-pointer"
+                          className="text-[#a32037] dark:text-[#c77d88] hover:underline ml-auto cursor-pointer"
                         >
                           Retirer
                         </button>
@@ -540,7 +540,7 @@ export function WineFormModal({
                       type="button"
                       disabled={aiLoading}
                       onClick={handleRunGemini}
-                      className="min-h-[38px] px-4 rounded-lg bg-[#c8a56a] hover:bg-[#d8b77e] disabled:opacity-50 text-[#141210] text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+                      className="min-h-[38px] px-4 rounded-lg bg-[#c9a86c] hover:bg-[#d8b87d] disabled:opacity-50 text-[#17130d] text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
                     >
                       {aiLoading ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -551,39 +551,39 @@ export function WineFormModal({
                     </button>
 
                     {aiError && (
-                      <div className="flex items-start gap-2 text-xs text-[#f29aa7] bg-[#2a1518] border border-[#702a36] rounded-lg px-3 py-2">
+                      <div className="flex items-start gap-2 text-xs text-[#a32037] dark:text-[#f094a3] bg-rose-50 dark:bg-[#2a1518] border border-rose-200 dark:border-[#702a36] rounded-lg px-3 py-2">
                         <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                         <span>{aiError}</span>
                       </div>
                     )}
 
                     {aiPreview && (
-                      <div className="rounded-lg border border-[#42392d] bg-[#141210] p-3.5 space-y-2 text-xs">
+                      <div className="rounded-lg border border-cellar-border bg-cellar-surface p-3.5 space-y-2 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[#e0c38e] font-medium">
+                          <span className="text-cellar-gold font-medium">
                             Estimation IA — à vérifier avant d’enregistrer
                           </span>
                           <button
                             type="button"
                             onClick={handleApplyAiPreview}
-                            className="px-3 py-1.5 rounded bg-[#7d2233] hover:bg-[#962a3e] text-[#f4efe8] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            className="px-3 py-1.5 rounded bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover text-[#fffaf5] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
                           >
                             <Check className="w-3.5 h-3.5" aria-hidden="true" />
                             Appliquer au formulaire
                           </button>
                         </div>
-                        <div className="grid grid-cols-2 gap-2 text-[#bdb2a5]">
-                          <div><strong className="text-[#f4efe8]">Producteur :</strong> {aiPreview.producer}</div>
-                          <div><strong className="text-[#f4efe8]">Cuvée :</strong> {aiPreview.cuvee}</div>
-                          <div><strong className="text-[#f4efe8]">Appellation :</strong> {aiPreview.appellation}</div>
-                          <div><strong className="text-[#f4efe8]">Région :</strong> {aiPreview.region}</div>
-                          <div><strong className="text-[#f4efe8]">Couleur / Mill. :</strong> {aiPreview.color} {aiPreview.vintage ?? ''}</div>
-                          <div><strong className="text-[#f4efe8]">Apogée :</strong> {aiPreview.drink_window}</div>
-                          <div className="col-span-2"><strong className="text-[#f4efe8]">Cépages :</strong> {aiPreview.grapes}</div>
-                          <div className="col-span-2"><strong className="text-[#f4efe8]">Style :</strong> {aiPreview.style_notes}</div>
+                        <div className="grid grid-cols-2 gap-2 text-cellar-secondary">
+                          <div><strong className="text-cellar-text">Producteur :</strong> {aiPreview.producer}</div>
+                          <div><strong className="text-cellar-text">Cuvée :</strong> {aiPreview.cuvee}</div>
+                          <div><strong className="text-cellar-text">Appellation :</strong> {aiPreview.appellation}</div>
+                          <div><strong className="text-cellar-text">Région :</strong> {aiPreview.region}</div>
+                          <div><strong className="text-cellar-text">Couleur / Mill. :</strong> {aiPreview.color} {aiPreview.vintage ?? ''}</div>
+                          <div><strong className="text-cellar-text">Apogée :</strong> {aiPreview.drink_window}</div>
+                          <div className="col-span-2"><strong className="text-cellar-text">Cépages :</strong> {aiPreview.grapes}</div>
+                          <div className="col-span-2"><strong className="text-cellar-text">Style :</strong> {aiPreview.style_notes}</div>
                         </div>
                         {aiPreview.estimation_note && (
-                          <p className="text-[#8a7e72] italic">{aiPreview.estimation_note}</p>
+                          <p className="text-cellar-muted italic">{aiPreview.estimation_note}</p>
                         )}
                       </div>
                     )}
@@ -592,7 +592,7 @@ export function WineFormModal({
               </div>
 
               {formError && (
-                <div className="text-xs text-[#f29aa7] bg-[#2a1518] border border-[#702a36] rounded-lg px-3 py-2">
+                <div className="text-xs text-[#a32037] dark:text-[#f094a3] bg-rose-50 dark:bg-[#2a1518] border border-rose-200 dark:border-[#702a36] rounded-lg px-3 py-2">
                   {formError}
                 </div>
               )}
@@ -671,17 +671,17 @@ export function WineFormModal({
                   </div>
                 </div>
                 {isStockBelowPlaced && initialWine && (
-                  <div className="sm:col-span-2 rounded-xl border border-[#f0b260]/45 bg-[#22190f] px-3.5 py-2.5 text-xs text-[#f0cfa0] flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-[#f0b260] mt-0.5" aria-hidden="true" />
+                  <div className="sm:col-span-2 rounded-xl border border-amber-300 dark:border-[#f0b260]/45 bg-amber-50 dark:bg-[#22190f] px-3.5 py-2.5 text-xs text-[#755419] dark:text-[#f0cfa0] flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-[#b37417] dark:text-[#f0b260] mt-0.5" aria-hidden="true" />
                     <span>
                       {initialWine.stockEnCave} bouteille(s) sont actuellement placées dans vos casiers. À l’enregistrement, vous pourrez choisir quels emplacements libérer.
                     </span>
                   </div>
                 )}
                 {duplicateMatch && onIncrementExisting && (
-                  <div className="sm:col-span-2 rounded-xl border border-[#c9a86c]/45 bg-[#1e1812] px-3.5 py-2.5 text-xs text-[#e6dfd5] flex flex-wrap items-center justify-between gap-2">
+                  <div className="sm:col-span-2 rounded-xl border border-amber-300 dark:border-[#c9a86c]/45 bg-amber-50/75 dark:bg-[#1e1812] px-3.5 py-2.5 text-xs text-cellar-text flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="text-[#e3c994] font-medium">Déjà en cave : </span>
+                      <span className="text-cellar-gold font-medium">Déjà en cave : </span>
                       <span>
                         {duplicateMatch.nom} {duplicateMatch.millesime ?? 'NM'} (stock actuel : {duplicateMatch.stock})
                       </span>
@@ -689,7 +689,7 @@ export function WineFormModal({
                     <button
                       type="button"
                       onClick={() => onIncrementExisting(duplicateMatch, Math.max(1, parsedStockInput), targetSlot)}
-                      className="min-h-[34px] px-3.5 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] text-[#14110e] font-semibold whitespace-nowrap cursor-pointer"
+                      className="min-h-[34px] px-3.5 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] text-[#17130d] font-semibold whitespace-nowrap cursor-pointer"
                     >
                       Ajouter +{Math.max(1, parsedStockInput)} à cette fiche
                     </button>
@@ -841,17 +841,17 @@ export function WineFormModal({
             </div>
 
             {/* Footer */}
-            <div className="px-5 md:px-6 py-4 border-t border-white/[0.06] bg-[#0e0c0b] flex items-center justify-end gap-3 shrink-0">
+            <div className="px-5 md:px-6 py-4 border-t border-cellar-border-soft bg-cellar-elevated/60 flex items-center justify-end gap-3 shrink-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[40px] px-4 rounded-full text-sm text-[#bdb2a5] hover:text-[#f4efe8] transition-colors cursor-pointer"
+                className="min-h-[40px] px-4 rounded-full text-sm text-cellar-secondary hover:text-cellar-text transition-colors cursor-pointer"
               >
                 Annuler
               </button>
               <button
                 type="submit"
-                className="min-h-[40px] px-6 rounded-full bg-[#7c2434] hover:bg-[#932c3f] text-sm font-medium text-[#f4efe8] transition-colors cursor-pointer"
+                className="min-h-[40px] px-6 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover text-sm font-medium text-[#fffaf5] transition-colors cursor-pointer"
               >
                 {isEditing ? 'Enregistrer' : 'Ajouter à la cave'}
               </button>
