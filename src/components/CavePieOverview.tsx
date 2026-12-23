@@ -140,7 +140,7 @@ export function CavePieOverview({
                     {z.estimatedValue > 0 ? ` · ${formatEuro(z.estimatedValue)}` : ''}
                   </p>
                   {z.description && !compact && (
-                    <p className="text-xs text-[#7a6f64] mt-1 truncate">{z.description}</p>
+                    <p className="text-xs text-[#9a8d80] mt-1 truncate">{z.description}</p>
                   )}
                 </div>
 
@@ -148,7 +148,7 @@ export function CavePieOverview({
                   <button
                     type="button"
                     onClick={() => onOpenZoneRack(z.nom)}
-                    className="min-h-[32px] px-3 rounded-full border border-white/[0.08] bg-white/[0.02] hover:border-[#c9a86c]/55 text-xs text-[#e0c38e] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                    className="min-h-[38px] px-3.5 rounded-full border border-white/[0.08] bg-white/[0.02] hover:border-[#c9a86c]/55 text-xs text-[#e0c38e] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                   >
                     <span>Ouvrir</span>
                     <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />

@@ -32,7 +32,8 @@ interface ConsumeConfirmModalProps {
     wine: Wine,
     selectedSlots: SlotCoord[],
     count: number,
-    tastingNote?: string
+    tastingNote?: string,
+    tastingScore?: number | null
   ) => void;
 }
 
@@ -57,6 +58,7 @@ export function ConsumeConfirmModal({
   const [selectedSlots, setSelectedSlots] = useState<SlotCoord[]>([]);
   const [activeZoneName, setActiveZoneName] = useState('');
   const [tastingNote, setTastingNote] = useState('');
+  const [tastingScore, setTastingScore] = useState('');
 
   const matchingSlots = useMemo(() => {
     if (!wine) return [];
@@ -91,6 +93,7 @@ export function ConsumeConfirmModal({
     const targetCount = Math.max(1, Math.min(Math.max(1, wine.stock), initialCount || 1));
     setCount(targetCount);
     setTastingNote('');
+    setTastingScore('');
 
     let anchorSlot = preferredSlot ?? null;
     if (!anchorSlot && preferredZoneName) {
@@ -206,7 +209,10 @@ export function ConsumeConfirmModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onConfirm(wine, selectedSlots, count, tastingNote);
+    const rawScore = tastingScore.trim().replace(',', '.');
+    const parsed = rawScore ? Number(rawScore) : NaN;
+    const score = Number.isFinite(parsed) ? Math.max(0, Math.min(20, Math.round(parsed * 2) / 2)) : null;
+    onConfirm(wine, selectedSlots, count, tastingNote, score);
   };
 
   const selectedInActiveZone = activeZone
@@ -428,7 +434,7 @@ export function ConsumeConfirmModal({
                     {Array.from({ length: activeZone.colonnes }, (_, ci) => (
                       <div
                         key={`cc-${ci + 1}`}
-                        className="text-center text-[9px] font-mono tabular-nums text-[#6d6055]"
+                        className="text-center text-[10px] font-mono tabular-nums text-[#9a8d80]"
                       >
                         C{ci + 1}
                       </div>
@@ -438,7 +444,7 @@ export function ConsumeConfirmModal({
                       const ligne = ri + 1;
                       return (
                         <div key={`crow-${ligne}`} className="contents">
-                          <div className="flex items-center justify-center text-[9px] font-mono tabular-nums text-[#6d6055]">
+                          <div className="flex items-center justify-center text-[10px] font-mono tabular-nums text-[#9a8d80]">
                             L{ligne}
                           </div>
                           {Array.from({ length: activeZone.colonnes }, (_, ci) => {
@@ -563,19 +569,37 @@ export function ConsumeConfirmModal({
               </div>
             ) : null}
 
-            {/* Optional quick tasting note */}
-            <div>
-              <label htmlFor="consume-tasting-note" className="block text-xs text-[#a89c8f] mb-1">
-                Note de dégustation / occasion (optionnel)
-              </label>
-              <input
-                id="consume-tasting-note"
-                type="text"
-                value={tastingNote}
-                onChange={(e) => setTastingNote(e.target.value)}
-                placeholder="Ex : Ouvert avec une côte de bœuf — à point"
-                className="w-full rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none px-3.5 py-2 text-sm text-[#f4efe8] placeholder:text-[#6f645a] transition-colors"
-              />
+            {/* Optional quick tasting note & /20 score */}
+            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_120px] gap-3">
+              <div>
+                <label htmlFor="consume-tasting-note" className="block text-xs text-[#b8aca0] mb-1">
+                  Note de dégustation / occasion (optionnel)
+                </label>
+                <input
+                  id="consume-tasting-note"
+                  type="text"
+                  value={tastingNote}
+                  onChange={(e) => setTastingNote(e.target.value)}
+                  placeholder="Ex : Ouvert avec une côte de bœuf — à point"
+                  className="w-full min-h-[42px] rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none px-3.5 py-2 text-sm text-[#f4efe8] placeholder:text-[#8e8276] transition-colors"
+                />
+              </div>
+              <div>
+                <label htmlFor="consume-tasting-score" className="block text-xs text-[#b8aca0] mb-1">
+                  Note (/20)
+                </label>
+                <input
+                  id="consume-tasting-score"
+                  type="number"
+                  min={0}
+                  max={20}
+                  step={0.5}
+                  value={tastingScore}
+                  onChange={(e) => setTastingScore(e.target.value)}
+                  placeholder="Ex : 17"
+                  className="w-full min-h-[42px] rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none px-3.5 py-2 text-sm font-mono tabular-nums text-[#f4efe8] placeholder:text-[#8e8276] transition-colors"
+                />
+              </div>
             </div>
           </div>
 

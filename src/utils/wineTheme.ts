@@ -70,8 +70,27 @@ export function formatEuro(value: number): string {
   return new Intl.NumberFormat('fr-FR', {
     style: 'currency',
     currency: 'EUR',
-    maximumFractionDigits: value >= 1000 ? 0 : 2,
+    maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : 2,
   }).format(value);
+}
+
+export function formatSignedEuro(value: number): string {
+  const rounded = Math.abs(value) < 0.005 ? 0 : value;
+  const formatted = formatEuro(Math.abs(rounded));
+  if (rounded > 0) return `+${formatted}`;
+  if (rounded < 0) return `−${formatted}`;
+  return formatted;
+}
+
+export function formatSignedPct(value: number): string {
+  const rounded = Math.abs(value) < 0.05 ? 0 : Math.round(value * 10) / 10;
+  const num = new Intl.NumberFormat('fr-FR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
+  }).format(Math.abs(rounded));
+  if (rounded > 0) return `+${num} %`;
+  if (rounded < 0) return `−${num} %`;
+  return `${num} %`;
 }
 
 export function formatShortDate(iso: string): string {

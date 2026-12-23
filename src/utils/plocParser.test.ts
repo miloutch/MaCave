@@ -16,20 +16,24 @@ import {
   repairMojibakeText,
   repairCellarEncoding,
 } from './plocParser';
-import { computeCellarStats, buildCompactStockForSommelier } from './stats';
+import { computeCellarStats, computePriceComparisons, buildCompactStockForSommelier } from './stats';
 import {
   consumeBottles,
   consumeOneBottle,
   findBestZoneForGroupedSlots,
+  findDuplicateWine,
   findGroupedFreeSlots,
   findGroupedSlotsToConsume,
   moveBottleSlot,
   placeUnplacedBottle,
+  restockWine,
+  restoreConsumedEntry,
+  updateConsumedEntry,
   upsertWine,
 } from './cellarActions';
 import { matchWinesForVoiceCommand, parseVoiceCommandText } from './voiceCommandParser';
 import { createEmptyCellar, createSeedCellar } from '../data/seedCellar';
-import { getWinePhotoUrl } from './winePhoto';
+import { getBottleFormatBadge, getWinePhotoUrl } from './winePhoto';
 import { countIncompleteWines, mergeBatchEnrichment } from './enrichment';
 
 test('auto-detects semicolon vs comma separators accurately', () => {
@@ -1038,4 +1042,436 @@ test('matchWinesForVoiceCommand disambiguates vintages, handles STT typos, and f
   assert.equal(empty.outOfStockMatch?.idVin, 'ZERO-STOCK');
 });
 
+test('getBottleFormatBadge identifies non-standard formats accurately', () => {
+  assert.equal(getBottleFormatBadge('75 cl'), null);
+  assert.equal(getBottleFormatBadge(''), null);
+  assert.equal(getBottleFormatBadge('Bouteille 75cl'), null);
 
+  const magnum = getBottleFormatBadge('Magnum 150 cl');
+  assert.equal(magnum?.short, 'M');
+  assert.equal(magnum?.factor75cl, 2);
+
+  const demi = getBottleFormatBadge('Demi 37,5 cl');
+  assert.equal(demi?.short, '½');
+  assert.equal(demi?.factor75cl, 0.5);
+
+  const jero = getBottleFormatBadge('Jéroboam (3L)');
+  assert.equal(jero?.short, 'J');
+  assert.equal(jero?.factor75cl, 4);
+
+  const clavelin = getBottleFormatBadge('Clavelin 62 cl');
+  assert.equal(clavelin?.short, 'Cl');
+});
+
+test('findDuplicateWine, restockWine, consume score, restoreConsumedEntry, and updateConsumedEntry work end-to-end', () => {
+  const cellar = createEmptyCellar();
+  cellar.zones.push({ id: 'z1', nom: 'Casier principal', lignes: 2, colonnes: 3 });
+  const baseWine = {
+    idVin: 'W-DUP-1',
+    idContact: '',
+    nom: 'Château Margaux',
+    millesime: 2015,
+    couleur: 'Rouge' as const,
+    stock: 2,
+    stockEnCave: 2,
+    producteur: 'Château Margaux',
+    pays: 'France',
+    region: 'Bordeaux',
+    appellation: 'Margaux',
+    cepages: 'Cabernet Sauvignon, Merlot',
+    formatBouteille: '75 cl',
+    classement: '',
+    cuvee: '',
+    degreAlcool: 13.5,
+    reference: '',
+    tags: '',
+    apogee: '2025 - 2045',
+    tempService: '16°C',
+    estimation: 650,
+    prixAchat: 480,
+    note: 19,
+    commentaires: '',
+    idDocument: '',
+    idDocumentCouverture: '',
+  };
+  cellar.wines.push(baseWine);
+  cellar.slots.push(
+    { zoneName: 'Casier principal', ligne: 1, colonne: 1, idVin: 'W-DUP-1', nomDuVin: 'Château Margaux', millesime: 2015 },
+    { zoneName: 'Casier principal', ligne: 1, colonne: 2, idVin: 'W-DUP-1', nomDuVin: 'Château Margaux', millesime: 2015 }
+  );
+
+  // Duplicate detection ignores accents/case, respects vintage/color/format
+  const dup = findDuplicateWine(cellar.wines, {
+    idVin: '',
+    nom: 'chateau margaux',
+    millesime: 2015,
+    couleur: 'Rouge',
+    formatBouteille: '75cl',
+  });
+  assert.equal(dup?.idVin, 'W-DUP-1');
+
+  assert.equal(
+    findDuplicateWine(cellar.wines, {
+      idVin: '',
+      nom: 'Château Margaux',
+      millesime: 2016,
+      couleur: 'Rouge',
+      formatBouteille: '75 cl',
+    }),
+    null
+  );
+  assert.equal(
+    findDuplicateWine(cellar.wines, {
+      idVin: '',
+      nom: 'Château Margaux',
+      millesime: 2015,
+      couleur: 'Rouge',
+      formatBouteille: 'Magnum 150 cl',
+    }),
+    null
+  );
+
+  // Restock adds +2 with 1 placed slot and 1 unplaced
+  const restocked = restockWine(cellar, 'W-DUP-1', 2, [
+    { zoneName: 'Casier principal', ligne: 1, colonne: 3 },
+  ]);
+  assert.equal(restocked.addedSlotsCount, 1);
+  const wAfterRestock = restocked.data.wines.find((w) => w.idVin === 'W-DUP-1')!;
+  assert.equal(wAfterRestock.stock, 4);
+  assert.equal(wAfterRestock.stockEnCave, 3);
+  assert.equal(restocked.data.unplaced.length, 1);
+
+  // Consume 1 bottle with tasting score rounded to nearest 0.5 & originalSlot saved
+  const consumed = consumeBottles(
+    restocked.data,
+    'W-DUP-1',
+    [{ zoneName: 'Casier principal', ligne: 1, colonne: 2 }],
+    1,
+    'Soirée d’anniversaire',
+    18.3
+  );
+  assert.equal(consumed.data.consumed.length, 1);
+  const entry = consumed.data.consumed[0];
+  assert.equal(entry.noteDegustationScore, 18.5);
+  assert.equal(entry.noteDegustation, 'Soirée d’anniversaire');
+  assert.deepEqual(entry.originalSlot, { zoneName: 'Casier principal', ligne: 1, colonne: 2 });
+
+  // Update tasting note and score (clamped to 20)
+  const edited = updateConsumedEntry(consumed.data, entry.id, {
+    noteDegustation: 'Tanins soyeux, finale interminable',
+    noteDegustationScore: 22,
+  });
+  assert.equal(edited.consumed[0].noteDegustation, 'Tanins soyeux, finale interminable');
+  assert.equal(edited.consumed[0].noteDegustationScore, 20);
+
+  // Restore into original free slot
+  const restoredFree = restoreConsumedEntry(edited, entry.id);
+  assert.deepEqual(restoredFree.restoredTo, { zoneName: 'Casier principal', ligne: 1, colonne: 2 });
+  assert.equal(restoredFree.placedUnplaced, false);
+  assert.equal(restoredFree.data.consumed.length, 0);
+  assert.equal(restoredFree.data.wines.find((w) => w.idVin === 'W-DUP-1')!.stock, 4);
+
+  // Restore when original slot is occupied falls back to unplaced
+  const occupiedState = {
+    ...edited,
+    slots: [
+      ...edited.slots,
+      { zoneName: 'Casier principal', ligne: 1, colonne: 2, idVin: 'OTHER', nomDuVin: 'Autre vin', millesime: 2020 },
+    ],
+  };
+  const restoredOccupied = restoreConsumedEntry(occupiedState, entry.id);
+  assert.equal(restoredOccupied.restoredTo, undefined);
+  assert.equal(restoredOccupied.placedUnplaced, true);
+  assert.equal(restoredOccupied.data.wines.find((w) => w.idVin === 'W-DUP-1')!.stock, 4);
+  assert.equal(restoredOccupied.data.unplaced.filter((u) => u.idVin === 'W-DUP-1').length, 2);
+});
+
+test('computeCellarStats calculates 75cl equivalents, financial coverage, purchase value, and pastCount', () => {
+  const cellar = createEmptyCellar();
+  cellar.wines.push(
+    {
+      idVin: 'S-1',
+      idContact: '',
+      nom: 'Grand Vin Magnum',
+      millesime: 2010,
+      couleur: 'Rouge',
+      stock: 1,
+      stockEnCave: 0,
+      producteur: '',
+      pays: 'France',
+      region: 'Bordeaux',
+      appellation: '',
+      cepages: '',
+      formatBouteille: 'Magnum 150 cl',
+      classement: '',
+      cuvee: '',
+      degreAlcool: null,
+      reference: '',
+      tags: '',
+      apogee: '2015 - 2020', // past relative to 2026
+      tempService: '',
+      estimation: 200,
+      prixAchat: 120,
+      note: null,
+      commentaires: '',
+      idDocument: '',
+      idDocumentCouverture: '',
+    },
+    {
+      idVin: 'S-2',
+      idContact: '',
+      nom: 'Demi Sauternes',
+      millesime: 2020,
+      couleur: 'Liquoreux',
+      stock: 2,
+      stockEnCave: 0,
+      producteur: '',
+      pays: 'France',
+      region: 'Bordeaux',
+      appellation: '',
+      cepages: '',
+      formatBouteille: 'Demi 37,5 cl',
+      classement: '',
+      cuvee: '',
+      degreAlcool: null,
+      reference: '',
+      tags: '',
+      apogee: '2026 - 2035',
+      tempService: '',
+      estimation: null,
+      prixAchat: null,
+      note: null,
+      commentaires: '',
+      idDocument: '',
+      idDocumentCouverture: '',
+    }
+  );
+
+  const stats = computeCellarStats(cellar, 2026);
+  assert.equal(stats.totalBottles, 3);
+  assert.equal(stats.equivalent75clBottles, 3); // 1*2 + 2*0.5
+  assert.equal(stats.largeFormatCount, 1);
+  assert.equal(stats.halfFormatCount, 2);
+  assert.equal(stats.totalEstimatedValue, 200);
+  assert.equal(stats.estimatedRefCount, 1);
+  assert.equal(stats.estimatedCoveragePct, 50);
+  assert.equal(stats.totalPurchaseValue, 120);
+  assert.equal(stats.purchaseRefCount, 1);
+  assert.equal(stats.purchaseCoveragePct, 50);
+  assert.equal(stats.pastCount, 1);
+  assert.equal(stats.byMaturity[0].status, 'past');
+});
+
+test('backfillCellarFromVinsCsv maps CSV Estimation column to prixAchat without overwriting estimation or existing prixAchat', () => {
+  const buf = fs.readFileSync('public/assets/aistudio/Vins__2__380c49f9.csv');
+  const { text } = decodeCsvBytes(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+
+  const base = {
+    idContact: '',
+    stock: 2,
+    stockEnCave: 2,
+    producteur: '',
+    pays: '',
+    region: '',
+    appellation: '',
+    cepages: '',
+    formatBouteille: '75 cl',
+    classement: '',
+    cuvee: '',
+    degreAlcool: null,
+    reference: '',
+    tags: '',
+    apogee: '',
+    tempService: '',
+    note: null,
+    commentaires: '',
+    idDocument: '',
+    idDocumentCouverture: '',
+  };
+
+  const cellar = createEmptyCellar();
+  cellar.wines.push(
+    {
+      ...base,
+      idVin: 'W-JEFF',
+      nom: 'Jeff Carrel Vin de France Morillon Blanc by Jeff Carrel',
+      millesime: 2023,
+      couleur: 'Blanc',
+      estimation: 12, // Current market estimate MUST be preserved
+      prixAchat: null,
+    },
+    {
+      ...base,
+      idVin: 'W-BLEUCES',
+      nom: 'Domaine des Bleuces Anjou Blanc Div Inès',
+      millesime: 2021,
+      couleur: 'Blanc',
+      estimation: null, // Must stay null when onlyPurchasePrice is true
+      prixAchat: null,
+    },
+    {
+      ...base,
+      idVin: 'W-MARTHE-ROUGE',
+      nom: 'Marthe Henry',
+      millesime: null,
+      couleur: 'Rouge',
+      estimation: 55,
+      prixAchat: null,
+    },
+    {
+      ...base,
+      idVin: 'W-MUGNIER-ROUGE',
+      nom: 'Jacques-Frédéric Mugnier Nuits-Saint-Georges Premier Cru Clos de la Maréchale',
+      millesime: 2021,
+      couleur: 'Rouge',
+      estimation: 145,
+      prixAchat: null,
+    },
+    {
+      ...base,
+      idVin: 'W-MUGNIER-BLANC',
+      nom: 'Jacques-Frédéric Mugnier Nuits-Saint-Georges Premier Cru Clos de la Maréchale',
+      millesime: 2021,
+      couleur: 'Blanc',
+      estimation: 160,
+      prixAchat: null,
+    },
+    {
+      ...base,
+      idVin: 'W-USER-EDITED',
+      nom: 'Château Carbonnieux',
+      millesime: 2015,
+      couleur: 'Blanc',
+      estimation: 60,
+      prixAchat: 38, // User-edited purchase price MUST NOT be overwritten
+    }
+  );
+
+  const first = backfillCellarFromVinsCsv(cellar, text, {
+    mapEstimationToPurchasePrice: true,
+    onlyPurchasePrice: true,
+  });
+
+  assert.equal(first.purchasePricesFilled, 5);
+  assert.equal(first.winesUpdated, 5);
+
+  const jeff = first.data.wines.find((w) => w.idVin === 'W-JEFF')!;
+  assert.equal(jeff.prixAchat, 8.25);
+  assert.equal(jeff.estimation, 12);
+
+  const bleuces = first.data.wines.find((w) => w.idVin === 'W-BLEUCES')!;
+  assert.equal(bleuces.prixAchat, 10.5);
+  assert.equal(bleuces.estimation, null);
+
+  const marthe = first.data.wines.find((w) => w.idVin === 'W-MARTHE-ROUGE')!;
+  assert.equal(marthe.prixAchat, 47.5);
+  assert.equal(marthe.estimation, 55);
+
+  const mugnierRouge = first.data.wines.find((w) => w.idVin === 'W-MUGNIER-ROUGE')!;
+  assert.equal(mugnierRouge.prixAchat, 110);
+  const mugnierBlanc = first.data.wines.find((w) => w.idVin === 'W-MUGNIER-BLANC')!;
+  assert.equal(mugnierBlanc.prixAchat, 120);
+
+  const userEdited = first.data.wines.find((w) => w.idVin === 'W-USER-EDITED')!;
+  assert.equal(userEdited.prixAchat, 38);
+  assert.equal(userEdited.estimation, 60);
+
+  // Running a second time is strictly idempotent
+  const second = backfillCellarFromVinsCsv(first.data, text, {
+    mapEstimationToPurchasePrice: true,
+    onlyPurchasePrice: true,
+  });
+  assert.equal(second.purchasePricesFilled, 0);
+  assert.equal(second.winesUpdated, 0);
+});
+
+test('computeCellarStats computes apples-to-apples comparable delta and computePriceComparisons handles missing estimates', () => {
+  const base = {
+    idContact: '',
+    producteur: '',
+    pays: 'France',
+    region: 'Bordeaux',
+    appellation: '',
+    cepages: '',
+    formatBouteille: '75 cl',
+    classement: '',
+    cuvee: '',
+    degreAlcool: null,
+    reference: '',
+    tags: '',
+    apogee: '',
+    tempService: '',
+    note: null,
+    commentaires: '',
+    idDocument: '',
+    idDocumentCouverture: '',
+  };
+  const cellar = createEmptyCellar();
+  cellar.wines.push(
+    {
+      ...base,
+      idVin: 'C-BOTH-UP',
+      nom: 'Vin Plus-Value',
+      millesime: 2018,
+      couleur: 'Rouge',
+      stock: 2,
+      stockEnCave: 2,
+      prixAchat: 50,
+      estimation: 75, // +25/bt, +50 total, +50%
+    },
+    {
+      ...base,
+      idVin: 'C-BOTH-DOWN',
+      nom: 'Vin Baisse',
+      millesime: 2020,
+      couleur: 'Blanc',
+      stock: 1,
+      stockEnCave: 1,
+      prixAchat: 40,
+      estimation: 30, // -10/bt, -10 total, -25%
+    },
+    {
+      ...base,
+      idVin: 'C-EST-ONLY',
+      nom: 'Vin Estimation Seule',
+      millesime: 2015,
+      couleur: 'Rouge',
+      stock: 5,
+      stockEnCave: 5,
+      prixAchat: null,
+      estimation: 200, // +1000 € total estimated — MUST NOT inflate comparableDeltaValue!
+    },
+    {
+      ...base,
+      idVin: 'C-BUY-ONLY',
+      nom: 'Vin Achat Seul',
+      millesime: 2022,
+      couleur: 'Rouge',
+      stock: 3,
+      stockEnCave: 3,
+      prixAchat: 20, // 60 € purchase only — MUST NOT skew comparableDeltaValue!
+      estimation: null,
+    }
+  );
+
+  const stats = computeCellarStats(cellar, 2026);
+  assert.equal(stats.totalEstimatedValue, 1180); // 150 + 30 + 1000
+  assert.equal(stats.totalPurchaseValue, 200); // 100 + 40 + 60
+  assert.equal(stats.comparableRefCount, 2);
+  assert.equal(stats.comparableBottleCount, 3);
+  assert.equal(stats.comparablePurchaseValue, 140); // 100 + 40
+  assert.equal(stats.comparableEstimatedValue, 180); // 150 + 30
+  assert.equal(stats.comparableDeltaValue, 40); // +40 (NOT 1180 - 200 = 980!)
+  assert.equal(stats.comparableDeltaPct, 28.6); // 40 / 140 = 28.57%
+
+  const comps = computePriceComparisons(cellar);
+  assert.equal(comps.length, 3); // C-BOTH-UP, C-BOTH-DOWN, C-BUY-ONLY
+  const up = comps.find((c) => c.wine.idVin === 'C-BOTH-UP')!;
+  assert.equal(up.deltaUnit, 25);
+  assert.equal(up.deltaTotal, 50);
+  assert.equal(up.deltaPct, 50);
+  const buyOnly = comps.find((c) => c.wine.idVin === 'C-BUY-ONLY')!;
+  assert.equal(buyOnly.estimation, null);
+  assert.equal(buyOnly.deltaUnit, null);
+  assert.equal(buyOnly.deltaTotal, null);
+});

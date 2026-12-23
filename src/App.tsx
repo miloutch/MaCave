@@ -19,6 +19,7 @@ import type {
   CellarSlot,
   CellarZone,
   ImportSummary,
+  MaturityStatus,
   Producer,
   Wine,
   WineColor,
@@ -31,17 +32,20 @@ import {
   decodeCsvBytes,
   repairCellarEncoding,
 } from './utils/plocParser';
-
-const REFERENCE_VINS_CSV_URL = '/assets/aistudio/Vins__2__380c49f9.csv';
 import { countIncompleteWines, isWineIncomplete, mergeBatchEnrichment } from './utils/enrichment';
 import { enrichWinesBatchWithGemini } from './utils/geminiClient';
 import { autoFetchRealBottlePhotos, hasRealBottlePhoto } from './utils/photoClient';
+import { autoFetchWineMarketPrices, fetchSingleWineMarketPrice } from './utils/priceClient';
+import { formatEuro, formatSignedEuro } from './utils/wineTheme';
 import {
   consumeBottles,
   deleteCellarZone,
   deleteWineReference,
   moveBottleSlot,
   placeUnplacedBottle,
+  restockWine,
+  restoreConsumedEntry,
+  updateConsumedEntry,
   upsertCellarZone,
   upsertWine,
   type SlotCoord,
@@ -58,6 +62,8 @@ import { ConsumeConfirmModal } from './components/ConsumeConfirmModal';
 import { RealPhotoPickerModal } from './components/RealPhotoPickerModal';
 import { ZoneModal } from './components/ZoneModal';
 import { ToastHost, type ToastItem, type ToastKind } from './components/ToastHost';
+
+const REFERENCE_VINS_CSV_URL = '/assets/aistudio/Vins__2__380c49f9.csv';
 
 const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: typeof LayoutGrid }> = [
   { id: 'cave', label: 'Cave', icon: LayoutGrid },
@@ -76,7 +82,7 @@ export default function App() {
   const [viewMode, setViewMode] = useState<CaveViewMode>(() => {
     try {
       const saved = localStorage.getItem('caveau_view_mode');
-      return saved === 'grid' || saved === 'pie' ? saved : 'rack';
+      return saved === 'grid' ? 'grid' : 'rack';
     } catch {
       return 'rack';
     }
@@ -130,6 +136,12 @@ export default function App() {
   const cancelPhotoBatchRef = useRef(false);
   const [pickerWine, setPickerWine] = useState<Wine | null>(null);
 
+  // Batch & single live market price refresh state
+  const [priceBatchRunning, setPriceBatchRunning] = useState(false);
+  const [priceBatchProgress, setPriceBatchProgress] = useState<{ done: number; total: number } | null>(null);
+  const cancelPriceBatchRef = useRef(false);
+  const [refreshingSinglePriceId, setRefreshingSinglePriceId] = useState<string | null>(null);
+
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -165,45 +177,43 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Load persisted data from IndexedDB / localStorage on boot (auto-repairing encoding & backfilling missing fields from attached Excel CSV)
+  // Load persisted data from IndexedDB / localStorage on boot (auto-repairing encoding)
   useEffect(() => {
     let active = true;
     const hydrate = async () => {
       const stored = await loadCellarData();
       if (!active) return;
       if (stored) {
-        const { data: cleaned, fixedCount } = repairCellarEncoding(stored);
-        let nextData = cleaned;
-        let changed = fixedCount > 0;
-        let backfillToast = '';
-
+        let { data: cleaned, fixedCount } = repairCellarEncoding(stored);
+        let shouldPersist = fixedCount > 0;
         try {
           const res = await fetch(REFERENCE_VINS_CSV_URL);
           if (res.ok) {
-            const buffer = await res.arrayBuffer();
-            const { text } = decodeCsvBytes(buffer);
-            const bf = backfillCellarFromVinsCsv(nextData, text);
-            if (bf.winesUpdated > 0) {
-              nextData = bf.data;
-              changed = true;
-              backfillToast =
-                bf.vintagesFilled > 0
-                  ? `${bf.winesUpdated} fiche(s) complétée(s) depuis l’Excel (${bf.vintagesFilled} millésime(s) ajouté(s)).`
-                  : `${bf.winesUpdated} fiche(s) complétée(s) depuis l’Excel.`;
+            const buf = await res.arrayBuffer();
+            const { text } = decodeCsvBytes(buf);
+            const bf = backfillCellarFromVinsCsv(cleaned, text, {
+              mapEstimationToPurchasePrice: true,
+              onlyPurchasePrice: true,
+            });
+            if (bf.purchasePricesFilled > 0) {
+              cleaned = bf.data;
+              shouldPersist = true;
+              if (active) {
+                notify(
+                  `${bf.purchasePricesFilled} prix d’achat récupéré${bf.purchasePricesFilled > 1 ? 's' : ''} depuis votre fichier CSV.`,
+                  'info'
+                );
+              }
             }
           }
         } catch {
-          // Reference CSV optional offline fallback
+          // Ignore if reference CSV is unavailable offline
         }
-
         if (!active) return;
-        setCellar(nextData);
-        if (nextData.zones[0]) setActiveZoneName(nextData.zones[0].nom);
-        if (changed) {
-          saveCellarData(nextData);
-        }
-        if (backfillToast) {
-          notify(backfillToast, 'success');
+        setCellar(cleaned);
+        if (cleaned.zones[0]) setActiveZoneName(cleaned.zones[0].nom);
+        if (shouldPersist) {
+          saveCellarData(cleaned);
         }
       }
       setHydrated(true);
@@ -364,8 +374,14 @@ export default function App() {
   );
 
   const handleConfirmConsume = useCallback(
-    (wine: Wine, selectedSlots: SlotCoord[], count: number, tastingNote?: string) => {
-      const result = consumeBottles(cellar, wine.idVin, selectedSlots, count, tastingNote);
+    (
+      wine: Wine,
+      selectedSlots: SlotCoord[],
+      count: number,
+      tastingNote?: string,
+      tastingScore?: number | null
+    ) => {
+      const result = consumeBottles(cellar, wine.idVin, selectedSlots, count, tastingNote, tastingScore);
       const totalRemoved = result.removedSlots.length + result.unplacedConsumedCount;
       if (totalRemoved === 0) {
         setPendingConsume(null);
@@ -409,6 +425,69 @@ export default function App() {
       }
     },
     [cellar, selectedSlot, notify]
+  );
+
+  const handleRestockWine = useCallback(
+    (wine: Wine, addCount = 1) => {
+      const res = restockWine(cellar, wine.idVin, addCount);
+      setCellar(res.data);
+      notify(
+        `+${addCount} ${addCount > 1 ? 'bouteilles ajoutées' : 'bouteille ajoutée'} au stock de « ${wine.nom} » (à placer).`
+      );
+    },
+    [cellar, notify]
+  );
+
+  const handleIncrementExistingWine = useCallback(
+    (
+      existingWine: Wine,
+      addCount: number,
+      targetSlot?: { zoneName: string; ligne: number; colonne: number } | null
+    ) => {
+      const slotsToAdd = targetSlot ? [targetSlot] : [];
+      const res = restockWine(cellar, existingWine.idVin, addCount, slotsToAdd);
+      setCellar(res.data);
+      setWineModalOpen(false);
+      setEditingWine(null);
+      setTargetEmptySlot(null);
+      notify(
+        targetSlot && res.addedSlotsCount > 0
+          ? `+${addCount} ${addCount > 1 ? 'bouteilles ajoutées' : 'bouteille ajoutée'} à « ${existingWine.nom} » (${targetSlot.zoneName} · L${targetSlot.ligne} C${targetSlot.colonne}).`
+          : `+${addCount} ${addCount > 1 ? 'bouteilles ajoutées' : 'bouteille ajoutée'} à la fiche existante « ${existingWine.nom} ».`
+      );
+    },
+    [cellar, notify]
+  );
+
+  const handleRestoreConsumed = useCallback(
+    (entryId: string) => {
+      const entry = cellar.consumed.find((c) => c.id === entryId);
+      const res = restoreConsumedEntry(cellar, entryId);
+      setCellar(res.data);
+      if (!entry) return;
+      if (res.restoredTo) {
+        notify(
+          `« ${entry.nomDuVin} » remise en cave (${res.restoredTo.zoneName} · L${res.restoredTo.ligne} C${res.restoredTo.colonne}).`
+        );
+      } else {
+        notify(
+          `« ${entry.nomDuVin} » remise en stock (emplacement d’origine occupé — ajoutée à placer).`,
+          'info'
+        );
+      }
+    },
+    [cellar, notify]
+  );
+
+  const handleUpdateConsumed = useCallback(
+    (
+      entryId: string,
+      patch: { noteDegustation?: string; noteDegustationScore?: number | null }
+    ) => {
+      setCellar((prev) => updateConsumedEntry(prev, entryId, patch));
+      notify('Note de dégustation enregistrée.');
+    },
+    [notify]
   );
 
   const handleClickOccupiedSlot = useCallback(
@@ -490,9 +569,6 @@ export default function App() {
         setSelectedSlot(null);
         return;
       }
-      if (viewMode === 'pie') {
-        handleChangeViewMode('rack');
-      }
       setMovingSlot(null);
       setPlacingUnplacedId(null);
       setSelectedWineId(null);
@@ -506,7 +582,7 @@ export default function App() {
         'info'
       );
     },
-    [cellar.slots, viewMode, handleChangeViewMode, navigateToTab, notify]
+    [cellar.slots, navigateToTab, notify]
   );
 
   const handleOpenAddWineHeader = () => {
@@ -539,6 +615,27 @@ export default function App() {
     targetSlot?: { zoneName: string; ligne: number; colonne: number } | null
   ) => {
     const isEdit = cellar.wines.some((w) => w.idVin === wine.idVin);
+    const existingPlacedCount = isEdit
+      ? cellar.slots.filter((s) => s.idVin === wine.idVin).length
+      : 0;
+    const stockShortfall = isEdit ? existingPlacedCount - wine.stock : 0;
+
+    if (stockShortfall > 0) {
+      const safeWine: Wine = { ...wine, stock: existingPlacedCount };
+      const next = upsertWine(cellar, safeWine, targetSlot ?? undefined);
+      setCellar(next);
+      setWineModalOpen(false);
+      setEditingWine(null);
+      setTargetEmptySlot(null);
+      const savedWine = next.wines.find((w) => w.idVin === wine.idVin) ?? safeWine;
+      setPendingConsume({ wine: savedWine, initialCount: stockShortfall });
+      notify(
+        `Fiche enregistrée — choisissez les ${stockShortfall} ${stockShortfall > 1 ? 'bouteilles' : 'bouteille'} à sortir des casiers.`,
+        'info'
+      );
+      return;
+    }
+
     const next = upsertWine(cellar, wine, targetSlot ?? undefined);
     setCellar(next);
     setWineModalOpen(false);
@@ -553,15 +650,28 @@ export default function App() {
     );
   };
 
-  const handleSaveVoiceWine = (wine: Wine, selectedSlots: SlotCoord[]) => {
+  const handleSaveVoiceWine = (wine: Wine, selectedSlots: SlotCoord[], existingWineId?: string) => {
+    if (existingWineId) {
+      const existing = cellar.wines.find((w) => w.idVin === existingWineId);
+      const res = restockWine(cellar, existingWineId, wine.stock, selectedSlots);
+      setCellar(res.data);
+      setVoiceModalOpen(false);
+      if (selectedSlots.length > 0) {
+        setActiveZoneName(selectedSlots[0].zoneName);
+        setHighlightedWineId(existingWineId);
+        navigateToTab('cave');
+      }
+      notify(
+        `+${wine.stock} ${wine.stock > 1 ? 'bouteilles ajoutées' : 'bouteille ajoutée'} à « ${existing?.nom ?? wine.nom} ».`
+      );
+      return;
+    }
+
     const next = upsertWine(cellar, wine, selectedSlots);
     setCellar(next);
     setVoiceModalOpen(false);
 
     if (selectedSlots.length > 0) {
-      if (viewMode === 'pie') {
-        handleChangeViewMode('rack');
-      }
       setActiveZoneName(selectedSlots[0].zoneName);
       setHighlightedWineId(wine.idVin);
       navigateToTab('cave');
@@ -677,38 +787,37 @@ export default function App() {
     notify(`${fixedCount} champ(s) avec caractères spéciaux corrigés.`);
   }, [cellar, notify]);
 
-  const handleBackfillFromExcel = useCallback(async () => {
-    try {
-      const res = await fetch(REFERENCE_VINS_CSV_URL);
-      if (!res.ok) {
-        throw new Error('Fichier Excel Vins (2).csv introuvable.');
-      }
-      const buffer = await res.arrayBuffer();
-      const { text } = decodeCsvBytes(buffer);
-      const { data: repaired } = repairCellarEncoding(cellar);
-      const bf = backfillCellarFromVinsCsv(repaired, text);
-      if (bf.winesUpdated === 0) {
+  const handleBackfillFromCsv = useCallback(
+    (csvText: string, fileName: string, mapEstimationToPurchasePrice = false) => {
+      try {
+        const { data: repaired } = repairCellarEncoding(cellar);
+        const bf = backfillCellarFromVinsCsv(repaired, csvText, {
+          mapEstimationToPurchasePrice,
+        });
+        if (bf.winesUpdated === 0) {
+          notify(
+            bf.winesMatched > 0
+              ? `Toutes les données disponibles dans ${fileName} sont déjà renseignées (${bf.winesMatched} référence(s) vérifiée(s)).`
+              : `Aucune référence de votre cave actuelle ne correspond à ${fileName}.`,
+            'info'
+          );
+          return;
+        }
+        setCellar(bf.data);
+        const parts: string[] = [];
+        if (bf.vintagesFilled > 0) parts.push(`${bf.vintagesFilled} millésime(s)`);
+        if (bf.purchasePricesFilled > 0) parts.push(`${bf.purchasePricesFilled} prix d’achat`);
+        parts.push(`${bf.fieldsFilled} champ(s) remplis`);
+        notify(`${bf.winesUpdated} vin(s) complété(s) depuis ${fileName} (${parts.join(', ')}).`);
+      } catch (err) {
         notify(
-          bf.winesMatched > 0
-            ? `Toutes les données disponibles dans Vins (2).csv sont déjà renseignées (${bf.winesMatched} référence(s) vérifiée(s)).`
-            : 'Aucune référence de votre cave actuelle ne correspond au fichier Vins (2).csv.',
-          'info'
+          err instanceof Error ? err.message : 'Erreur lors de la synchronisation depuis le CSV.',
+          'error'
         );
-        return;
       }
-      setCellar(bf.data);
-      notify(
-        bf.vintagesFilled > 0
-          ? `${bf.winesUpdated} vin(s) complété(s) depuis Vins (2).csv (${bf.vintagesFilled} millésime(s) et ${bf.fieldsFilled} champ(s) remplis).`
-          : `${bf.winesUpdated} vin(s) complété(s) depuis Vins (2).csv (${bf.fieldsFilled} champ(s) remplis).`
-      );
-    } catch (err) {
-      notify(
-        err instanceof Error ? err.message : 'Erreur lors de la synchronisation depuis l’Excel.',
-        'error'
-      );
-    }
-  }, [cellar, notify]);
+    },
+    [cellar, notify]
+  );
 
   const handleCancelBatchEnrich = useCallback(() => {
     cancelBatchRef.current = true;
@@ -717,6 +826,141 @@ export default function App() {
   const handleCancelBatchPhotos = useCallback(() => {
     cancelPhotoBatchRef.current = true;
   }, []);
+
+  const handleCancelBatchPrices = useCallback(() => {
+    cancelPriceBatchRef.current = true;
+  }, []);
+
+  const handleRefreshSingleWinePrice = useCallback(
+    async (wine: Wine) => {
+      if (refreshingSinglePriceId) return;
+      setRefreshingSinglePriceId(wine.idVin);
+      try {
+        const hit = await fetchSingleWineMarketPrice(wine);
+        if (!hit) {
+          notify(`Aucune offre caviste exacte trouvée en ligne pour ${wine.nom}.`, 'info');
+          return;
+        }
+        setCellar((prev) => ({
+          ...prev,
+          updatedAt: new Date().toISOString(),
+          wines: prev.wines.map((w) =>
+            w.idVin !== wine.idVin
+              ? w
+              : {
+                  ...w,
+                  estimation: hit.priceEur,
+                  estimationSourceLabel: hit.sourceLabel,
+                  estimationSourceUrl: hit.sourceUrl,
+                  estimationUpdatedAt: hit.checkedAt,
+                  estimationOffersCount: hit.offerCount,
+                }
+          ),
+        }));
+        const deltaText =
+          wine.prixAchat !== null && wine.prixAchat !== undefined && wine.prixAchat > 0
+            ? ` (${formatSignedEuro(hit.priceEur - wine.prixAchat)} vs achat)`
+            : '';
+        notify(`Estimation mise à jour : ${formatEuro(hit.priceEur)}${deltaText} · ${hit.sourceLabel}`);
+      } catch (err) {
+        notify(
+          err instanceof Error ? err.message : 'Erreur lors de la recherche du prix en ligne.',
+          'error'
+        );
+      } finally {
+        setRefreshingSinglePriceId(null);
+      }
+    },
+    [refreshingSinglePriceId, notify]
+  );
+
+  const handleRunBatchPrices = useCallback(
+    async (onlyWithPurchasePrice = true) => {
+      if (priceBatchRunning) return;
+      const inStock = cellar.wines.filter((w) => w.stock > 0);
+      const targets = onlyWithPurchasePrice
+        ? inStock.filter((w) => w.prixAchat !== null && w.prixAchat !== undefined && w.prixAchat > 0)
+        : inStock;
+
+      if (targets.length === 0) {
+        notify(
+          onlyWithPurchasePrice
+            ? 'Aucune référence en stock ne dispose d’un prix d’achat renseigné.'
+            : 'Aucune bouteille en stock à actualiser.',
+          'info'
+        );
+        return;
+      }
+
+      cancelPriceBatchRef.current = false;
+      setPriceBatchRunning(true);
+      setPriceBatchProgress({ done: 0, total: targets.length });
+
+      const CHUNK_SIZE = 4;
+      let foundTotal = 0;
+      let failedChunks = 0;
+
+      try {
+        for (let i = 0; i < targets.length; i += CHUNK_SIZE) {
+          if (cancelPriceBatchRef.current) {
+            notify(`Actualisation interrompue (${foundTotal} estimation(s) mise(s) à jour).`, 'info');
+            break;
+          }
+          const chunk = targets.slice(i, i + CHUNK_SIZE);
+          try {
+            const results = await autoFetchWineMarketPrices(chunk);
+            const hitMap = new Map(results.map((r) => [r.idVin, r]));
+            if (hitMap.size > 0) {
+              setCellar((prev) => ({
+                ...prev,
+                updatedAt: new Date().toISOString(),
+                wines: prev.wines.map((w) => {
+                  const hit = hitMap.get(w.idVin);
+                  if (!hit) return w;
+                  return {
+                    ...w,
+                    estimation: hit.priceEur,
+                    estimationSourceLabel: hit.sourceLabel,
+                    estimationSourceUrl: hit.sourceUrl,
+                    estimationUpdatedAt: hit.checkedAt,
+                    estimationOffersCount: hit.offerCount,
+                  };
+                }),
+              }));
+            }
+            foundTotal += results.length;
+          } catch {
+            failedChunks++;
+          }
+
+          setPriceBatchProgress({
+            done: Math.min(targets.length, i + chunk.length),
+            total: targets.length,
+          });
+        }
+
+        if (!cancelPriceBatchRef.current) {
+          if (foundTotal > 0) {
+            const missed = Math.max(0, targets.length - foundTotal);
+            notify(
+              missed > 0
+                ? `${foundTotal} estimation(s) actualisée(s) depuis les cavistes en ligne (${missed} introuvable(s)).`
+                : `${foundTotal} estimation(s) actualisée(s) depuis les cavistes en ligne.`
+            );
+          } else if (failedChunks > 0) {
+            notify('Erreur réseau pendant l’actualisation des prix. Réessayez dans un instant.', 'error');
+          } else {
+            notify('Aucune offre caviste exacte trouvée pour cette sélection.', 'info');
+          }
+        }
+      } finally {
+        setPriceBatchRunning(false);
+        setPriceBatchProgress(null);
+        cancelPriceBatchRef.current = false;
+      }
+    },
+    [priceBatchRunning, cellar.wines, notify]
+  );
 
   const handleRunBatchPhotos = useCallback(
     async (overwriteExisting = false) => {
@@ -913,7 +1157,7 @@ export default function App() {
               onClick={() => setVoiceModalOpen(true)}
               aria-label="Commande vocale : ajouter ou sortir des bouteilles"
               title="Commande vocale (ajouter ou supprimer)"
-              className="min-h-[36px] min-w-[36px] md:min-h-[38px] md:px-3.5 rounded-full border border-white/[0.1] bg-[#1b1613] hover:border-[#c9a86c]/55 hover:bg-[#241d18] text-xs font-medium text-[#e3c994] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] min-w-[40px] md:px-3.5 rounded-full border border-white/[0.1] bg-[#1b1613] hover:border-[#c9a86c]/55 hover:bg-[#241d18] text-xs font-medium text-[#e3c994] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Mic className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">Voix</span>
@@ -921,7 +1165,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleOpenAddWineHeader}
-              className="min-h-[36px] md:min-h-[38px] px-4 rounded-full bg-[#7c2434] hover:bg-[#932c3f] text-xs font-medium text-[#f4efe8] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] px-4 rounded-full bg-[#7c2434] hover:bg-[#932c3f] text-xs font-medium text-[#f4efe8] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">Ajouter un vin</span>
@@ -944,12 +1188,6 @@ export default function App() {
             highlightedWineId={highlightedWineId}
             movingSlot={movingSlot}
             placingUnplacedId={placingUnplacedId}
-            incompleteCount={incompleteCount}
-            batchRunning={batchRunning}
-            batchProgress={batchProgress}
-            missingRealPhotosCount={missingRealPhotosCount}
-            photoBatchRunning={photoBatchRunning}
-            photoBatchProgress={photoBatchProgress}
             onChangeViewMode={handleChangeViewMode}
             onSelectZone={(name) => setActiveZoneName(name)}
             onOpenNewZone={() => {
@@ -969,16 +1207,10 @@ export default function App() {
             }}
             onCancelPlaceUnplaced={() => setPlacingUnplacedId(null)}
             onClearHighlight={() => setHighlightedWineId(null)}
-            onRunBatchEnrich={() => handleRunBatchEnrich(false)}
-            onRunBatchPhotos={() => handleRunBatchPhotos(false)}
-            onFilterWinesByZoneColor={(zoneName, color) => {
-              setWineFilterPreset({ zone: zoneName, color: color ?? '', nonce: Date.now() });
-              navigateToTab('recherche');
-            }}
           />
         )}
 
-        {activeTab === 'recherche' && (
+        <div className={activeTab === 'recherche' ? '' : 'hidden'}>
           <SearchView
             wines={cellar.wines}
             slots={cellar.slots}
@@ -994,7 +1226,7 @@ export default function App() {
             onConsumeOne={handleConsumeOne}
             onRegisterBackHandler={handleRegisterSearchBack}
           />
-        )}
+        </div>
 
         {activeTab === 'sommelier' && (
           <SommelierView
@@ -1021,6 +1253,20 @@ export default function App() {
               setWineFilterPreset({ color, nonce: Date.now() });
               navigateToTab('recherche');
             }}
+            onFilterByMaturity={(maturity: MaturityStatus) => {
+              setWineFilterPreset({ maturity, nonce: Date.now() });
+              navigateToTab('recherche');
+            }}
+            onSelectWine={(wine) => {
+              setSelectedWineId(wine.idVin);
+              setSelectedSlot(cellar.slots.find((s) => s.idVin === wine.idVin) ?? null);
+            }}
+            onRestoreConsumed={handleRestoreConsumed}
+            onUpdateConsumed={handleUpdateConsumed}
+            priceBatchRunning={priceBatchRunning}
+            priceBatchProgress={priceBatchProgress}
+            onRunBatchPrices={handleRunBatchPrices}
+            onCancelBatchPrices={handleCancelBatchPrices}
           />
         )}
 
@@ -1044,7 +1290,7 @@ export default function App() {
             onOpenRealPhotoPicker={(wine) => setPickerWine(wine)}
             onUpdateWinePhoto={handleUpdateWinePhoto}
             onRepairEncoding={handleRepairEncoding}
-            onBackfillFromExcel={handleBackfillFromExcel}
+            onBackfillFromCsv={handleBackfillFromCsv}
             onNotify={notify}
           />
         )}
@@ -1066,7 +1312,7 @@ export default function App() {
                 onClick={() => navigateToTab(item.id)}
                 aria-current={active ? 'page' : undefined}
                 className={`flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                  active ? 'text-[#e0c38e]' : 'text-[#8a7e72]'
+                  active ? 'text-[#e0c38e]' : 'text-[#9a8d80]'
                 }`}
               >
                 <Icon className="w-5 h-5" aria-hidden="true" />
@@ -1090,12 +1336,15 @@ export default function App() {
         }}
         onLocateInRacks={handleLocateOnPlan}
         onConsume={handleConsumeOne}
+        onRestock={handleRestockWine}
         onStartMove={handleStartMove}
         onEnrich={handleEnrichWine}
         onEdit={handleEditWine}
         onDelete={handleDeleteWine}
         onUpdatePhoto={handleUpdateWinePhoto}
         onOpenRealPhotoPicker={(wine) => setPickerWine(wine)}
+        onRefreshPrice={handleRefreshSingleWinePrice}
+        refreshingPrice={selectedWine ? refreshingSinglePriceId === selectedWine.idVin : false}
       />
 
       {/* Add / Edit Wine Modal (with Gemini Enrichment & Unplaced Picker) */}
@@ -1113,6 +1362,7 @@ export default function App() {
         }}
         onSaveWine={handleSaveWine}
         onPlaceUnplaced={handlePlaceFromModal}
+        onIncrementExisting={handleIncrementExistingWine}
       />
 
       {/* Voice Command Modal (Add or Remove via Speech -> Casier Pointer / Confirmation) */}

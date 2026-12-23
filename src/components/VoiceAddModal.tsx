@@ -24,6 +24,7 @@ import type {
 } from '../types/cellar';
 import {
   findBestZoneForGroupedSlots,
+  findDuplicateWine,
   findGroupedFreeSlots,
   type GroupedSlotsResult,
   type SlotCoord,
@@ -140,7 +141,7 @@ interface VoiceAddModalProps {
   winesById: Map<string, Wine>;
   defaultZoneName: string;
   onClose: () => void;
-  onConfirmSave: (wine: Wine, selectedSlots: SlotCoord[]) => void;
+  onConfirmSave: (wine: Wine, selectedSlots: SlotCoord[], existingWineId?: string) => void;
   onRequestConsume: (params: {
     wine: Wine;
     quantity: number;
@@ -201,6 +202,7 @@ export function VoiceAddModal({
   const [photoLoading, setPhotoLoading] = useState(false);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
   const [draft, setDraft] = useState<DraftWineForm>(EMPTY_DRAFT);
+  const [mergeWithExisting, setMergeWithExisting] = useState(true);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -211,6 +213,20 @@ export function VoiceAddModal({
   const userChangedSlotsRef = useRef(false);
 
   const winesList = useMemo(() => Array.from(winesById.values()), [winesById]);
+
+  const duplicateWine = useMemo(() => {
+    if (step !== 'review' || !draft.nom.trim()) return null;
+    const mill = draft.millesime.trim()
+      ? Math.round(parseFrenchNumber(draft.millesime) ?? 0) || null
+      : null;
+    return findDuplicateWine(winesList, {
+      idVin: '',
+      nom: draft.nom,
+      millesime: mill,
+      couleur: draft.couleur,
+      formatBouteille: draft.formatBouteille || '75 cl',
+    });
+  }, [step, draft.nom, draft.millesime, draft.couleur, draft.formatBouteille, winesList]);
 
   const stopAudioCapture = useCallback(() => {
     if (recognitionRef.current) {
@@ -821,6 +837,7 @@ export function VoiceAddModal({
     setRemoveRequestedQty(1);
     setRemoveAllFlag(false);
     setRemoveFilterText('');
+    setMergeWithExisting(true);
     userEditedQuantityRef.current = false;
     userChangedSlotsRef.current = false;
 
@@ -948,11 +965,11 @@ export function VoiceAddModal({
       photoSourceDomain: draft.photoUrl ? draft.photoSourceDomain : undefined,
     };
 
-    onConfirmSave(wine, selectedSlots);
+    onConfirmSave(wine, selectedSlots, duplicateWine && mergeWithExisting ? duplicateWine.idVin : undefined);
   };
 
   const inputCls =
-    'w-full rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none px-3.5 py-2 text-sm text-[#f4efe8] placeholder:text-[#6f645a] transition-colors';
+    'w-full rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none px-3.5 py-2 text-sm text-[#f4efe8] placeholder:text-[#8e8276] transition-colors';
   const labelCls = 'block text-xs text-[#a89c8f] mb-1';
 
   const activeZoneFreeCount = activeZone ? zoneFreeCounts.get(activeZone.nom) ?? 0 : 0;
@@ -990,7 +1007,7 @@ export function VoiceAddModal({
             type="button"
             onClick={onClose}
             aria-label="Fermer la commande vocale"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#8a7e72] hover:text-[#f4efe8] hover:bg-[#24201d] transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#9a8d80] hover:text-[#f4efe8] hover:bg-[#24201d] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -1653,6 +1670,30 @@ export function VoiceAddModal({
                 </div>
               )}
 
+              {duplicateWine && (
+                <div className="rounded-xl border border-[#c9a86c]/45 bg-[#201911] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="space-y-0.5 text-[#f0dec0]">
+                    <div className="font-medium">
+                      Référence déjà présente : « {duplicateWine.nom} »
+                      {duplicateWine.millesime ? ` ${duplicateWine.millesime}` : ''}
+                    </div>
+                    <div className="text-[#cdb892]">
+                      Stock actuel : {duplicateWine.stock} bt ·{' '}
+                      {mergeWithExisting
+                        ? `+{quantity} seront ajoutées à cette fiche.`
+                        : 'Une nouvelle fiche séparée sera créée.'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMergeWithExisting((v) => !v)}
+                    className="min-h-[38px] px-3.5 rounded-full border border-[#c9a86c]/55 bg-[#2c2216] hover:bg-[#3a2d1d] text-[#f4efe8] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {mergeWithExisting ? 'Créer une fiche à part' : `Fusionner (+${quantity})`}
+                  </button>
+                </div>
+              )}
+
               {/* Editable AI-prefilled wine fields */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
@@ -1849,7 +1890,9 @@ export function VoiceAddModal({
               >
                 <Check className="w-4 h-4" aria-hidden="true" />
                 <span>
-                  Enregistrer {quantity} {quantity > 1 ? 'bouteilles' : 'bouteille'}
+                  {duplicateWine && mergeWithExisting
+                    ? `Ajouter +${quantity} à la fiche existante`
+                    : `Enregistrer ${quantity} ${quantity > 1 ? 'bouteilles' : 'bouteille'}`}
                 </span>
               </button>
             </div>

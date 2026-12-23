@@ -32,8 +32,8 @@ import type {
   WineFilterPreset,
 } from '../types/cellar';
 import { getMaturityStatus, MATURITY_LABELS } from '../utils/plocParser';
-import { WINE_COLORS, WINE_COLOR_TOKENS, formatEuro } from '../utils/wineTheme';
-import { getWinePhotoUrl } from '../utils/winePhoto';
+import { WINE_COLORS, WINE_COLOR_TOKENS, formatEuro, formatSignedEuro } from '../utils/wineTheme';
+import { getWinePhotoUrl, getBottleFormatBadge } from '../utils/winePhoto';
 import { hasRealBottlePhoto } from '../utils/photoClient';
 import { WineBottleThumb } from './WineBottleThumb';
 import { PieChart, type PieSlice } from './PieChart';
@@ -90,10 +90,10 @@ function norm(str: string): string {
 }
 
 const MATURITY_ORDER: Record<MaturityStatus, number> = {
-  to_drink: 0,
-  peak: 1,
-  wait: 2,
-  past: 3,
+  past: 0,
+  to_drink: 1,
+  peak: 2,
+  wait: 3,
   unknown: 4,
 };
 
@@ -255,6 +255,7 @@ function PlocWineCard({
 }) {
   const tok = WINE_COLOR_TOKENS[wine.couleur];
   const mat = getMaturityStatus(wine.apogee);
+  const formatBadge = getBottleFormatBadge(wine.formatBouteille);
   const src = getWinePhotoUrl(wine);
   const isReal = hasRealBottlePhoto(wine);
   const [imgFailed, setImgFailed] = useState(false);
@@ -302,6 +303,23 @@ function PlocWineCard({
               <span className="font-mono text-[14px] font-semibold tracking-tight text-[#e3c994] tabular-nums">
                 {wine.millesime ?? 'NM'}
               </span>
+              {formatBadge && (
+                <span
+                  title={formatBadge.label}
+                  className="px-1.5 py-0.5 rounded bg-[#241c13] border border-[#c9a86c]/40 font-mono text-[10px] font-semibold text-[#e3c994] leading-none"
+                >
+                  {formatBadge.short}
+                </span>
+              )}
+              {mat === 'past' && (
+                <span
+                  aria-label="Passé son apogée"
+                  title="Passé son apogée"
+                  className="px-1.5 py-0.5 rounded bg-[#36161d] border border-[#c04459]/60 text-[10px] font-semibold text-[#f094a3] leading-none"
+                >
+                  ! Passé
+                </span>
+              )}
               {mat === 'to_drink' && (
                 <span
                   aria-label="À boire"
@@ -321,7 +339,7 @@ function PlocWineCard({
               <div className="text-[12px] leading-[1.3] text-[#9e9286] space-y-0.5 pt-0.5">
                 {secondaryLine && <p className="truncate">{secondaryLine}</p>}
                 {tertiaryLine && tertiaryLine !== secondaryLine && (
-                  <p className="truncate text-[#807569]">{tertiaryLine}</p>
+                  <p className="truncate text-[#9a8d80]">{tertiaryLine}</p>
                 )}
               </div>
             )}
@@ -338,7 +356,7 @@ function PlocWineCard({
             }`}
           >
             {imgFailed ? (
-              <WineIcon className="w-10 h-10 text-[#6e6257]" aria-hidden="true" />
+              <WineIcon className="w-10 h-10 text-[#9a8d80]" aria-hidden="true" />
             ) : (
               <img
                 src={src}
@@ -370,7 +388,7 @@ function PlocWineCard({
               onClick={onLocate}
               aria-label={`Voir ${wine.nom} sur le plan`}
               title="Voir sur le plan"
-              className="w-7 h-7 rounded-full border border-white/[0.1] bg-white/[0.03] hover:border-[#c9a86c]/60 text-[#e0c38e] inline-flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-white/[0.1] bg-white/[0.03] hover:border-[#c9a86c]/60 text-[#e0c38e] inline-flex items-center justify-center transition-colors cursor-pointer"
             >
               <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -381,7 +399,7 @@ function PlocWineCard({
             onClick={onConsume}
             aria-label={`Sortir 1 bouteille de ${wine.nom}`}
             title="Sortir 1 bouteille (-1)"
-            className="w-7 h-7 rounded-full border border-[#7c2434]/55 bg-[#241317] hover:bg-[#381d23] disabled:opacity-35 text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full border border-[#7c2434]/55 bg-[#241317] hover:bg-[#381d23] disabled:opacity-35 text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
           >
             <Minus className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -410,6 +428,7 @@ export function SearchView({
   const [sectionSearch, setSectionSearch] = useState('');
   const [inStockOnly, setInStockOnly] = useState(true);
   const [sortBy, setSortBy] = useState<WineSortKey>('name_asc');
+  const [visibleLimit, setVisibleLimit] = useState(60);
   const [layout, setLayout] = useState<WineListLayout>(() => {
     try {
       const saved = localStorage.getItem('caveau_vins_layout');
@@ -419,6 +438,10 @@ export function SearchView({
       return 'cards';
     }
   });
+
+  useEffect(() => {
+    setVisibleLimit(60);
+  }, [query, selectedSection, selectedValue, subColorFilter, sortBy, inStockOnly]);
 
   const handleChangeLayout = (next: WineListLayout) => {
     setLayout(next);
@@ -474,6 +497,12 @@ export function SearchView({
     () => new Set(unplaced.map((u) => u.idVin)),
     [unplaced]
   );
+
+  const winesById = useMemo(() => {
+    const map = new Map<string, Wine>();
+    for (const w of wines) map.set(w.idVin, w);
+    return map;
+  }, [wines]);
 
   // Scope base wines by stock toggle
   const scopedWines = useMemo(
@@ -556,13 +585,18 @@ export function SearchView({
     const producer = build((w) => [w.producteur.trim() || 'Non renseigné']);
     const country = build((w) => [w.pays.trim() || 'Non renseigné']);
 
-    // Zones count actual bottles placed in each zone + "À placer"
+    // Zones count actual bottles placed in each zone + "À placer" (respecting inStockOnly & using Map lookup)
     const zoneRows: FilterOptionRow[] = zones.map((z) => {
-      const zSlots = slots.filter((s) => s.zoneName === z.nom);
+      const zSlots = slots.filter((s) => {
+        if (s.zoneName !== z.nom) return false;
+        if (!inStockOnly) return true;
+        const w = winesById.get(s.idVin);
+        return Boolean(w && w.stock > 0);
+      });
       const refIds = new Set(zSlots.map((s) => s.idVin));
       let est = 0;
       for (const s of zSlots) {
-        const w = wines.find((x) => x.idVin === s.idVin);
+        const w = winesById.get(s.idVin);
         if (w?.estimation) est += w.estimation;
       }
       return {
@@ -573,18 +607,24 @@ export function SearchView({
         estimatedValue: est,
       };
     });
-    if (unplaced.length > 0) {
-      const unpRefs = new Set(unplaced.map((u) => u.idVin));
+    const scopedUnplaced = inStockOnly
+      ? unplaced.filter((u) => {
+          const w = winesById.get(u.idVin);
+          return Boolean(w && w.stock > 0);
+        })
+      : unplaced;
+    if (scopedUnplaced.length > 0) {
+      const unpRefs = new Set(scopedUnplaced.map((u) => u.idVin));
       let est = 0;
-      for (const u of unplaced) {
-        const w = wines.find((x) => x.idVin === u.idVin);
+      for (const u of scopedUnplaced) {
+        const w = winesById.get(u.idVin);
         if (w?.estimation) est += w.estimation;
       }
       zoneRows.push({
         value: '__unplaced__',
         label: 'À placer (non rangées)',
         references: unpRefs.size,
-        bottles: unplaced.length,
+        bottles: scopedUnplaced.length,
         estimatedValue: est,
         swatchColor: '#5c5248',
       });
@@ -601,7 +641,7 @@ export function SearchView({
       producer,
       country,
     } as Record<Exclude<FilterSectionId, 'all'>, FilterOptionRow[]>;
-  }, [scopedWines, zones, slots, unplaced, wines]);
+  }, [scopedWines, zones, slots, unplaced, winesById, inStockOnly]);
 
   // Determine current view mode in the 3-step PLOC drill-down flow
   const hasGlobalQuery = query.trim().length > 0;
@@ -966,7 +1006,7 @@ export function SearchView({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Rechercher un vin, un domaine, une appellation, un cépage, un millésime…"
             aria-label="Rechercher dans la cave"
-            className="w-full min-h-[46px] pl-11 pr-10 rounded-2xl bg-[#12100e] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none text-sm text-[#f4efe8] placeholder:text-[#7a6f64] transition-colors"
+            className="w-full min-h-[46px] pl-11 pr-10 rounded-2xl bg-[#12100e] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none text-sm text-[#f4efe8] placeholder:text-[#8e8276] transition-colors"
           />
           {query && (
             <button
@@ -1016,24 +1056,41 @@ export function SearchView({
             </div>
           </button>
 
-          {/* PLOC Quick access pills: colors & à boire */}
+          {/* Action-oriented maturity shortcuts (replacing duplicate color pills) */}
           <div className="flex flex-wrap items-center gap-2">
-            {sectionOptionsMap.color.map((row) => (
-              <button
-                key={row.value}
-                type="button"
-                onClick={() => openSectionValue('color', row.value)}
-                className="min-h-[34px] px-3.5 rounded-full bg-[#12100e] hover:bg-[#1a1613] border border-white/[0.08] hover:border-[#c9a86c]/45 text-xs text-[#f4efe8] inline-flex items-center gap-2 transition-colors cursor-pointer tabular-nums"
-              >
-                <span
-                  aria-hidden="true"
-                  className="w-2.5 h-2.5 rounded-full"
-                  style={{ backgroundColor: row.swatchColor }}
-                />
-                <span>{row.label}</span>
-                <span className="text-[#8e8276] font-mono">{row.bottles}</span>
-              </button>
-            ))}
+            {(['past', 'to_drink', 'peak'] as MaturityStatus[]).map((status) => {
+              const row = sectionOptionsMap.maturity.find((r) => r.value === status);
+              const count = row?.bottles ?? 0;
+              if (status === 'past' && count === 0) return null;
+              const isPast = status === 'past';
+              const isDrink = status === 'to_drink';
+              const label = isPast
+                ? 'Passées d’apogée'
+                : isDrink
+                  ? 'À boire cette année'
+                  : 'À point';
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => openSectionValue('maturity', status)}
+                  className={`min-h-[38px] px-3.5 rounded-full border text-xs inline-flex items-center gap-2 transition-colors cursor-pointer tabular-nums ${
+                    isPast
+                      ? 'bg-[#2a1518] hover:bg-[#381d22] border-[#c04459]/55 text-[#f4b0bc]'
+                      : 'bg-[#12100e] hover:bg-[#1a1613] border-white/[0.08] hover:border-[#c9a86c]/45 text-[#f4efe8]'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`w-2.5 h-2.5 rounded-full ${
+                      isPast ? 'bg-[#c04459]' : isDrink ? 'bg-[#e8a24f]' : 'bg-[#c9a86c]'
+                    }`}
+                  />
+                  <span>{label}</span>
+                  <span className="text-[#9a8d80] font-mono">{count}</span>
+                </button>
+              );
+            })}
           </div>
 
           {/* PLOC Drill-down Category Sections Grid */}
@@ -1068,7 +1125,7 @@ export function SearchView({
                         <div className="font-serif text-xl font-medium text-[#f4efe8] group-hover:text-[#e3c994] transition-colors leading-tight">
                           {meta.title}
                         </div>
-                        <div className="text-xs text-[#8a7e72] mt-1 truncate">
+                        <div className="text-xs text-[#9a8d80] mt-1 truncate">
                           {preview || meta.description}
                         </div>
                       </div>
@@ -1079,7 +1136,7 @@ export function SearchView({
                         {rows.length}
                       </span>
                       <ChevronRight
-                        className="w-4 h-4 text-[#6f6459] group-hover:text-[#e3c994] transition-colors"
+                        className="w-4 h-4 text-[#9a8d80] group-hover:text-[#e3c994] transition-colors"
                         aria-hidden="true"
                       />
                     </div>
@@ -1107,7 +1164,7 @@ export function SearchView({
                   value={sectionSearch}
                   onChange={(e) => setSectionSearch(e.target.value)}
                   placeholder={`Filtrer dans ${activeSectionMeta?.title.toLowerCase()}…`}
-                  className="w-full min-h-[40px] pl-9 pr-4 rounded-xl bg-[#12100e] border border-white/[0.07] focus:border-[#c9a86c]/60 focus:outline-none text-xs text-[#f4efe8] placeholder:text-[#7a6f64]"
+                  className="w-full min-h-[40px] pl-9 pr-4 rounded-xl bg-[#12100e] border border-white/[0.07] focus:border-[#c9a86c]/60 focus:outline-none text-xs text-[#f4efe8] placeholder:text-[#8e8276]"
                 />
               </div>
             )}
@@ -1164,7 +1221,7 @@ export function SearchView({
                           </div>
                         </div>
                         <ChevronRight
-                          className="w-4 h-4 text-[#6f6459] group-hover:text-[#e3c994] transition-colors"
+                          className="w-4 h-4 text-[#9a8d80] group-hover:text-[#e3c994] transition-colors"
                           aria-hidden="true"
                         />
                       </div>
@@ -1352,7 +1409,7 @@ export function SearchView({
           ) : layout === 'cards' ? (
             /* PLOC Signature Vertical Bottle Card Grid */
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
-              {filteredWines.map((w) => {
+              {filteredWines.slice(0, visibleLimit).map((w) => {
                 const wSlots = slotsByVin.get(w.idVin) ?? [];
                 const slotLabel = formatSlotSummary(wSlots);
                 return (
@@ -1371,9 +1428,10 @@ export function SearchView({
           ) : layout === 'list' ? (
             /* PLOC Signature Clean Wine List Rows */
             <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] divide-y divide-white/[0.05] overflow-hidden">
-              {filteredWines.map((w) => {
+              {filteredWines.slice(0, visibleLimit).map((w) => {
                 const tok = WINE_COLOR_TOKENS[w.couleur];
                 const mat = getMaturityStatus(w.apogee);
+                const formatBadge = getBottleFormatBadge(w.formatBouteille);
                 const wSlots = slotsByVin.get(w.idVin) ?? [];
                 const slotLabel = formatSlotSummary(wSlots);
 
@@ -1400,6 +1458,14 @@ export function SearchView({
                           <span className="font-mono text-xs tabular-nums text-[#d9bd86] px-2 py-0.5 rounded-full bg-[#1e1812] border border-white/[0.06] shrink-0">
                             {w.millesime ?? 'NM'}
                           </span>
+                          {formatBadge && (
+                            <span
+                              title={formatBadge.label}
+                              className="px-1.5 py-0.5 rounded bg-[#241c13] border border-[#c9a86c]/40 font-mono text-[10px] font-semibold text-[#e3c994] leading-none shrink-0"
+                            >
+                              {formatBadge.short}
+                            </span>
+                          )}
                         </div>
 
                         <p className="text-xs text-[#9e9286] truncate">
@@ -1408,8 +1474,10 @@ export function SearchView({
                             .join(' · ') || w.couleur}
                         </p>
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#7a6f64] tabular-nums">
-                          {mat === 'to_drink' ? (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#9a8d80] tabular-nums">
+                          {mat === 'past' ? (
+                            <span className="text-[#f094a3] font-medium">! Passé{w.apogee ? ` · ${w.apogee.replace(/\s*-\s*/, '–')}` : ''}</span>
+                          ) : mat === 'to_drink' ? (
                             <span className="text-[#f0b467]">◆ À boire{w.apogee ? ` · ${w.apogee.replace(/\s*-\s*/, '–')}` : ''}</span>
                           ) : mat === 'peak' ? (
                             <span className="text-[#d9bd86]">◇ Apogée{w.apogee ? ` · ${w.apogee.replace(/\s*-\s*/, '–')}` : ''}</span>
@@ -1419,7 +1487,7 @@ export function SearchView({
                           {w.estimation !== null && (
                             <span className="font-mono">{formatEuro(w.estimation)}</span>
                           )}
-                          <span className="text-[#8e8276]">{slotLabel}</span>
+                          <span className="text-[#9a8d80]">{slotLabel}</span>
                         </div>
                       </div>
                     </button>
@@ -1435,7 +1503,7 @@ export function SearchView({
                           onClick={() => onLocateOnPlan(w)}
                           aria-label={`Voir ${w.nom} sur le plan`}
                           title="Voir sur le plan"
-                          className="hidden sm:inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.025] hover:border-[#c9a86c]/55 text-[#e0c38e] transition-colors cursor-pointer"
+                          className="hidden sm:inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.025] hover:border-[#c9a86c]/55 text-[#e0c38e] transition-colors cursor-pointer"
                         >
                           <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -1447,7 +1515,7 @@ export function SearchView({
                         onClick={() => onConsumeOne(w, wSlots[0])}
                         aria-label={`Sortir 1 bouteille de ${w.nom}`}
                         title="Sortir 1 bouteille (-1)"
-                        className="min-h-[34px] min-w-[34px] rounded-full border border-[#7c2434]/50 bg-[#241317] hover:bg-[#381d23] disabled:opacity-35 text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
+                        className="min-h-[38px] min-w-[38px] rounded-full border border-[#7c2434]/50 bg-[#241317] hover:bg-[#381d23] disabled:opacity-35 text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -1461,7 +1529,7 @@ export function SearchView({
             <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/[0.06] text-xs text-[#8e8276]">
+                  <tr className="border-b border-white/[0.06] text-xs text-[#9a8d80]">
                     <th className="py-3.5 px-4 font-medium">Vin / Producteur</th>
                     <th className="py-3.5 px-3 font-medium">Couleur</th>
                     <th className="py-3.5 px-3 font-medium">Mill.</th>
@@ -1474,9 +1542,10 @@ export function SearchView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.05] text-sm">
-                  {filteredWines.map((w) => {
+                  {filteredWines.slice(0, visibleLimit).map((w) => {
                     const tok = WINE_COLOR_TOKENS[w.couleur];
                     const mat = getMaturityStatus(w.apogee);
+                    const formatBadge = getBottleFormatBadge(w.formatBouteille);
                     const wSlots = slotsByVin.get(w.idVin) ?? [];
                     return (
                       <tr key={w.idVin} className="hover:bg-white/[0.025] transition-colors">
@@ -1488,10 +1557,18 @@ export function SearchView({
                           >
                             <WineBottleThumb wine={w} size="xs" />
                             <div className="min-w-0">
-                              <div className="font-medium text-[#f4efe8] group-hover:text-[#d9bd86] transition-colors">
-                                {w.nom}
+                              <div className="font-medium text-[#f4efe8] group-hover:text-[#d9bd86] transition-colors flex items-center gap-1.5">
+                                <span>{w.nom}</span>
+                                {formatBadge && (
+                                  <span
+                                    title={formatBadge.label}
+                                    className="px-1.5 py-0.5 rounded bg-[#241c13] border border-[#c9a86c]/40 font-mono text-[10px] font-semibold text-[#e3c994] leading-none"
+                                  >
+                                    {formatBadge.short}
+                                  </span>
+                                )}
                               </div>
-                              <div className="text-xs text-[#8e8276] mt-0.5 truncate">
+                              <div className="text-xs text-[#9a8d80] mt-0.5 truncate">
                                 {w.producteur || 'Producteur non renseigné'}
                               </div>
                             </div>
@@ -1510,12 +1587,14 @@ export function SearchView({
                           {formatSlotSummary(wSlots)}
                         </td>
                         <td className="py-3 px-3 text-xs whitespace-nowrap">
-                          {mat === 'to_drink' ? (
+                          {mat === 'past' ? (
+                            <span className="text-[#f094a3] font-medium">! {w.apogee || 'Passé'}</span>
+                          ) : mat === 'to_drink' ? (
                             <span className="text-[#f0b467]">◆ {w.apogee || 'À boire'}</span>
                           ) : mat === 'peak' ? (
                             <span className="text-[#d9bd86]">◇ {w.apogee || 'À point'}</span>
                           ) : (
-                            <span className="text-[#8e8276] font-mono tabular-nums">
+                            <span className="text-[#9a8d80] font-mono tabular-nums">
                               {w.apogee || MATURITY_LABELS[mat]}
                             </span>
                           )}
@@ -1523,8 +1602,26 @@ export function SearchView({
                         <td className="py-3 px-3 text-right font-mono tabular-nums text-xs text-[#f4efe8]">
                           {w.stock}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono tabular-nums text-xs text-[#bdb2a5]">
-                          {w.estimation !== null ? formatEuro(w.estimation) : '—'}
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-xs text-[#bdb2a5] whitespace-nowrap">
+                          <div>{w.estimation !== null ? formatEuro(w.estimation) : '—'}</div>
+                          {w.estimation !== null &&
+                            w.estimation > 0 &&
+                            w.prixAchat !== null &&
+                            w.prixAchat !== undefined &&
+                            w.prixAchat > 0 && (() => {
+                              const diff = w.estimation - w.prixAchat;
+                              if (Math.abs(diff) < 0.01) return null;
+                              return (
+                                <div
+                                  title={`Achat : ${formatEuro(w.prixAchat)}`}
+                                  className={`text-[10px] mt-0.5 ${
+                                    diff > 0 ? 'text-[#8fd1a6]' : 'text-[#f094a3]'
+                                  }`}
+                                >
+                                  {formatSignedEuro(diff)}
+                                </div>
+                              );
+                            })()}
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center justify-end gap-1.5">
@@ -1533,7 +1630,7 @@ export function SearchView({
                                 type="button"
                                 onClick={() => onLocateOnPlan(w)}
                                 aria-label={`Voir ${w.nom} sur le plan`}
-                                className="min-h-[32px] px-3 rounded-full border border-white/[0.08] bg-white/[0.03] hover:border-[#c9a86c]/55 text-xs text-[#e0c38e] inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                                className="min-h-[38px] px-3 rounded-full border border-white/[0.08] bg-white/[0.03] hover:border-[#c9a86c]/55 text-xs text-[#e0c38e] inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
                               >
                                 <MapPin className="w-3 h-3" aria-hidden="true" />
                                 <span>Plan</span>
@@ -1545,7 +1642,7 @@ export function SearchView({
                               onClick={() => onConsumeOne(w, wSlots[0])}
                               aria-label={`Sortir 1 bouteille de ${w.nom}`}
                               title="Sortir 1 bouteille (-1)"
-                              className="min-h-[32px] min-w-[32px] rounded-full border border-[#7c2434]/50 bg-[#241317] hover:bg-[#381d23] disabled:opacity-35 text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
+                              className="min-h-[38px] min-w-[38px] rounded-full border border-[#7c2434]/50 bg-[#241317] hover:bg-[#381d23] disabled:opacity-35 text-[#f0a8b5] inline-flex items-center justify-center transition-colors cursor-pointer"
                             >
                               <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
@@ -1556,6 +1653,18 @@ export function SearchView({
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {filteredWines.length > visibleLimit && (
+            <div className="pt-2 text-center">
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((prev) => prev + 60)}
+                className="min-h-[42px] px-6 rounded-full border border-white/[0.1] bg-[#12100e] hover:border-[#c9a86c]/55 text-xs font-medium text-[#e3c994] transition-colors cursor-pointer"
+              >
+                Afficher la suite ({filteredWines.length - visibleLimit} restante{filteredWines.length - visibleLimit > 1 ? 's' : ''})
+              </button>
             </div>
           )}
         </div>

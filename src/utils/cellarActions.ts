@@ -93,7 +93,8 @@ export function consumeBottles(
   idVin: string,
   slotsToRemove: Array<{ zoneName: string; ligne: number; colonne: number }>,
   count = 1,
-  tastingNote?: string
+  tastingNote?: string,
+  tastingScore?: number | null
 ): { data: CellarData; removedSlots: CellarSlot[]; unplacedConsumedCount: number } {
   const wine = data.wines.find((w) => w.idVin === idVin);
   const requestedCount = Math.max(1, Math.round(count));
@@ -161,6 +162,10 @@ export function consumeBottles(
 
   const nowIso = new Date().toISOString();
   const cleanNote = tastingNote?.trim() || undefined;
+  const cleanScore =
+    typeof tastingScore === 'number' && Number.isFinite(tastingScore)
+      ? Math.max(0, Math.min(20, Math.round(tastingScore * 2) / 2))
+      : undefined;
   const newEntries: ConsumedEntry[] = [];
 
   for (const rs of removedSlots) {
@@ -175,7 +180,13 @@ export function consumeBottles(
       region: wine.region,
       dateConsommation: nowIso,
       emplacement: formatSlotCoord(rs.zoneName, rs.ligne, rs.colonne),
+      originalSlot: {
+        zoneName: rs.zoneName,
+        ligne: rs.ligne,
+        colonne: rs.colonne,
+      },
       noteDegustation: cleanNote,
+      noteDegustationScore: cleanScore,
     });
   }
 
@@ -192,6 +203,7 @@ export function consumeBottles(
       dateConsommation: nowIso,
       emplacement: 'Hors plan / À placer',
       noteDegustation: cleanNote,
+      noteDegustationScore: cleanScore,
     });
   }
 
@@ -419,6 +431,261 @@ export function upsertWine(
     producers: nextProducers,
     slots: nextSlots,
     unplaced: buildUnplacedBottles(nextWines, nextSlots),
+  };
+}
+
+function normWineKey(value: string): string {
+  return (value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function normFormatGroup(value: string): string {
+  const n = normWineKey(value);
+  if (n.includes('magnum') || n.includes('150')) return 'magnum';
+  if (n.includes('jeroboam') || n.includes('300')) return 'jeroboam';
+  if (n.includes('demi') || n.includes('375') || n.includes('37 5')) return 'demi';
+  return '75cl';
+}
+
+/**
+ * Find an existing wine matching name, vintage, color and format bucket
+ * so adding/restocking can increment stock rather than creating a duplicate entry.
+ */
+export function findDuplicateWine(
+  wines: Wine[],
+  candidate: Pick<Wine, 'nom' | 'millesime' | 'couleur' | 'formatBouteille' | 'idVin'>
+): Wine | null {
+  const targetName = normWineKey(candidate.nom);
+  if (!targetName) return null;
+  const targetFormat = normFormatGroup(candidate.formatBouteille);
+
+  return (
+    wines.find((w) => {
+      if (candidate.idVin && w.idVin === candidate.idVin) return false;
+      if (normWineKey(w.nom) !== targetName) return false;
+      if ((w.millesime ?? null) !== (candidate.millesime ?? null)) return false;
+      if (w.couleur !== candidate.couleur) return false;
+      if (normFormatGroup(w.formatBouteille) !== targetFormat) return false;
+      return true;
+    }) ?? null
+  );
+}
+
+/**
+ * Increment stock for an existing wine (+1 / rachat), optionally placing new bottles into target slots.
+ */
+export function restockWine(
+  data: CellarData,
+  idVin: string,
+  addCount: number,
+  targetSlots: SlotCoord[] = []
+): { data: CellarData; addedSlotsCount: number } {
+  const qty = Math.max(1, Math.round(addCount));
+  const wine = data.wines.find((w) => w.idVin === idVin);
+  if (!wine) return { data, addedSlotsCount: 0 };
+
+  const nextSlots = [...data.slots];
+  const seen = new Set<string>();
+  let addedSlotsCount = 0;
+
+  for (const s of targetSlots) {
+    if (addedSlotsCount >= qty) break;
+    const key = `${s.zoneName}::${s.ligne}::${s.colonne}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const occupied = nextSlots.some(
+      (existing) =>
+        existing.zoneName === s.zoneName &&
+        existing.ligne === s.ligne &&
+        existing.colonne === s.colonne
+    );
+    if (!occupied) {
+      nextSlots.push({
+        zoneName: s.zoneName,
+        ligne: s.ligne,
+        colonne: s.colonne,
+        idVin: wine.idVin,
+        nomDuVin: wine.nom,
+        millesime: wine.millesime,
+      });
+      addedSlotsCount++;
+    }
+  }
+
+  const placedCount = nextSlots.filter((s) => s.idVin === idVin).length;
+  const nextWines = data.wines.map((w) =>
+    w.idVin === idVin
+      ? {
+          ...w,
+          stock: Math.max(w.stock + qty, placedCount),
+          stockEnCave: placedCount,
+        }
+      : w
+  );
+
+  return {
+    addedSlotsCount,
+    data: {
+      ...data,
+      updatedAt: new Date().toISOString(),
+      wines: nextWines,
+      slots: nextSlots,
+      unplaced: buildUnplacedBottles(nextWines, nextSlots),
+    },
+  };
+}
+
+/**
+ * Parse a "Zone · L1 C2" string back to slot coordinates when originalSlot isn't stored.
+ */
+function parseEmplacementCoord(emplacement?: string): SlotCoord | undefined {
+  if (!emplacement) return undefined;
+  const match = emplacement.match(/^(.+?)\s*·\s*L(\d+)\s*C(\d+)$/i);
+  if (!match) return undefined;
+  return {
+    zoneName: match[1].trim(),
+    ligne: Number(match[2]),
+    colonne: Number(match[3]),
+  };
+}
+
+/**
+ * Undo a consumed entry: increments wine stock (or recreates a minimal reference if deleted),
+ * places the bottle back into its original cubby if still available (otherwise "À placer"),
+ * and removes the entry from consumed history.
+ */
+export function restoreConsumedEntry(
+  data: CellarData,
+  entryId: string
+): { data: CellarData; restoredTo?: SlotCoord; placedUnplaced: boolean } {
+  const entry = data.consumed.find((c) => c.id === entryId);
+  if (!entry) return { data, placedUnplaced: false };
+
+  let nextWines = [...data.wines];
+  let wine = nextWines.find((w) => w.idVin === entry.idVin);
+  if (!wine) {
+    wine = {
+      idVin: entry.idVin,
+      idContact: '',
+      nom: entry.nomDuVin,
+      millesime: entry.millesime,
+      couleur: entry.couleur,
+      stock: 0,
+      stockEnCave: 0,
+      producteur: entry.producteur,
+      pays: '',
+      region: entry.region,
+      appellation: entry.appellation,
+      cepages: '',
+      formatBouteille: '75 cl',
+      classement: '',
+      cuvee: '',
+      degreAlcool: null,
+      reference: '',
+      tags: '',
+      apogee: '',
+      tempService: '',
+      estimation: null,
+      note: null,
+      commentaires: '',
+      idDocument: '',
+      idDocumentCouverture: '',
+    };
+    nextWines = [wine, ...nextWines];
+  }
+
+  const candidateSlot = entry.originalSlot ?? parseEmplacementCoord(entry.emplacement);
+  const nextSlots = [...data.slots];
+  let restoredTo: SlotCoord | undefined;
+
+  if (candidateSlot) {
+    const zoneExists = data.zones.find((z) => z.nom === candidateSlot.zoneName);
+    const inBounds =
+      zoneExists &&
+      candidateSlot.ligne >= 1 &&
+      candidateSlot.ligne <= zoneExists.lignes &&
+      candidateSlot.colonne >= 1 &&
+      candidateSlot.colonne <= zoneExists.colonnes;
+    const occupied = nextSlots.some(
+      (s) =>
+        s.zoneName === candidateSlot.zoneName &&
+        s.ligne === candidateSlot.ligne &&
+        s.colonne === candidateSlot.colonne
+    );
+    if (inBounds && !occupied) {
+      nextSlots.push({
+        zoneName: candidateSlot.zoneName,
+        ligne: candidateSlot.ligne,
+        colonne: candidateSlot.colonne,
+        idVin: wine.idVin,
+        nomDuVin: wine.nom,
+        millesime: wine.millesime,
+      });
+      restoredTo = candidateSlot;
+    }
+  }
+
+  const placedCount = nextSlots.filter((s) => s.idVin === wine!.idVin).length;
+  nextWines = nextWines.map((w) =>
+    w.idVin === wine!.idVin
+      ? {
+          ...w,
+          stock: Math.max(w.stock + 1, placedCount),
+          stockEnCave: placedCount,
+        }
+      : w
+  );
+
+  const nextConsumed = data.consumed.filter((c) => c.id !== entryId);
+  return {
+    restoredTo,
+    placedUnplaced: !restoredTo,
+    data: {
+      ...data,
+      updatedAt: new Date().toISOString(),
+      wines: nextWines,
+      slots: nextSlots,
+      unplaced: buildUnplacedBottles(nextWines, nextSlots),
+      consumed: nextConsumed,
+    },
+  };
+}
+
+/**
+ * Update tasting note or score (/20) on an archived consumed entry.
+ */
+export function updateConsumedEntry(
+  data: CellarData,
+  entryId: string,
+  patch: { noteDegustation?: string; noteDegustationScore?: number | null }
+): CellarData {
+  const nextConsumed = data.consumed.map((entry) => {
+    if (entry.id !== entryId) return entry;
+    const nextNote =
+      patch.noteDegustation !== undefined
+        ? patch.noteDegustation.trim() || undefined
+        : entry.noteDegustation;
+    const nextScore =
+      patch.noteDegustationScore !== undefined
+        ? patch.noteDegustationScore === null
+          ? null
+          : Math.max(0, Math.min(20, Math.round(patch.noteDegustationScore * 2) / 2))
+        : entry.noteDegustationScore;
+    return {
+      ...entry,
+      noteDegustation: nextNote,
+      noteDegustationScore: nextScore,
+    };
+  });
+
+  return {
+    ...data,
+    updatedAt: new Date().toISOString(),
+    consumed: nextConsumed,
   };
 }
 

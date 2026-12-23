@@ -154,7 +154,7 @@ export function RealPhotoPickerModal({
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full text-[#8e8276] hover:text-[#f4efe8] hover:bg-white/[0.06] cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-[#9a8d80] hover:text-[#f4efe8] hover:bg-white/[0.06] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -164,7 +164,7 @@ export function RealPhotoPickerModal({
         <form onSubmit={handleManualSearch} className="px-5 md:px-6 py-3.5 border-b border-white/[0.06] flex gap-2 shrink-0">
           <div className="relative flex-1">
             <Search
-              className="w-4 h-4 text-[#786c61] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[#9a8d80] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -172,13 +172,13 @@ export function RealPhotoPickerModal({
               value={queryText}
               onChange={(e) => setQueryText(e.target.value)}
               placeholder="Ex : Château Rauzan-Ségla 2016"
-              className="w-full rounded-full bg-[#0b0a09] border border-white/[0.09] focus:border-[#c9a86c]/70 focus:outline-none pl-10 pr-4 py-2 text-sm text-[#f4efe8] placeholder:text-[#6f645a]"
+              className="w-full min-h-[44px] rounded-full bg-[#0b0a09] border border-white/[0.09] focus:border-[#c9a86c]/70 focus:outline-none pl-10 pr-4 py-2 text-sm text-[#f4efe8] placeholder:text-[#8e8276]"
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="min-h-[38px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] disabled:opacity-50 text-[#14110e] text-xs font-semibold cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] px-5 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] disabled:opacity-50 text-[#14110e] text-xs font-semibold cursor-pointer whitespace-nowrap"
           >
             Rechercher
           </button>
@@ -247,8 +247,8 @@ export function RealPhotoPickerModal({
                   );
                 })}
               </div>
-              <p className="text-[11px] text-[#786c61] text-center pt-1">
-                La photo choisie est téléchargée et enregistrée localement dans votre navigateur pour rester disponible hors ligne.
+              <p className="text-[11px] text-[#9a8d80] text-center pt-1">
+                La photo choisie est téléchargée et enregistrée localement sur votre appareil pour rester disponible hors ligne.
               </p>
             </div>
           )}

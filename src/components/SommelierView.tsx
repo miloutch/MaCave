@@ -138,7 +138,7 @@ export function SommelierView({
             value={dishText}
             onChange={(e) => setDishText(e.target.value)}
             placeholder="Ex : Carré d’agneau en croûte d’herbes, gratin dauphinois et jus court au thym…"
-            className="w-full rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none p-3.5 text-sm text-[#f4efe8] placeholder:text-[#6f645a] transition-colors"
+            className="w-full rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none p-3.5 text-sm text-[#f4efe8] placeholder:text-[#8e8276] transition-colors"
           />
           <div className="flex flex-wrap gap-2 mt-3">
             {EXAMPLE_DISHES.map((ex) => (
@@ -157,15 +157,15 @@ export function SommelierView({
         {/* Options grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-white/[0.06]">
           <div className="space-y-2">
-            <span className="block text-xs text-[#8e8276]">Périmètre de stock</span>
+            <span className="block text-xs text-[#9a8d80]">Périmètre de stock</span>
             <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#0b0a09] border border-white/[0.06]">
               <button
                 type="button"
                 onClick={() => setMode('ready')}
-                className={`min-h-[36px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                className={`min-h-[40px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                   mode === 'ready'
                     ? 'bg-white/[0.08] text-[#f4efe8]'
-                    : 'text-[#8e8276] hover:text-[#f4efe8]'
+                    : 'text-[#9a8d80] hover:text-[#f4efe8]'
                 }`}
               >
                 Prêt à boire
@@ -173,10 +173,10 @@ export function SommelierView({
               <button
                 type="button"
                 onClick={() => setMode('all')}
-                className={`min-h-[36px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                className={`min-h-[40px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                   mode === 'all'
                     ? 'bg-white/[0.08] text-[#f4efe8]'
-                    : 'text-[#8e8276] hover:text-[#f4efe8]'
+                    : 'text-[#9a8d80] hover:text-[#f4efe8]'
                 }`}
               >
                 Tout le stock
@@ -185,7 +185,7 @@ export function SommelierView({
           </div>
 
           <div className="space-y-2">
-            <span className="block text-xs text-[#8e8276]">Occasion</span>
+            <span className="block text-xs text-[#9a8d80]">Occasion</span>
             <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#0b0a09] border border-white/[0.06]">
               {[
                 { id: 'daily', label: 'Quotidien' },
@@ -196,10 +196,10 @@ export function SommelierView({
                   key={opt.id}
                   type="button"
                   onClick={() => setOccasion(opt.id as 'daily' | 'family' | 'grand')}
-                  className={`min-h-[36px] px-2 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap truncate ${
+                  className={`min-h-[40px] px-2 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap truncate ${
                     occasion === opt.id
                       ? 'bg-white/[0.08] text-[#f4efe8]'
-                      : 'text-[#8e8276] hover:text-[#f4efe8]'
+                      : 'text-[#9a8d80] hover:text-[#f4efe8]'
                   }`}
                 >
                   {opt.label}
@@ -259,6 +259,27 @@ export function SommelierView({
             <span>{loading ? 'Recherche des accords…' : 'Proposer un accord'}</span>
           </button>
         </div>
+
+        {mode === 'ready' && compactStock.length === 0 && (
+          <div
+            role="status"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-[#e6c79c] bg-[#211a12] border border-[#c9a86c]/35 rounded-xl p-3.5"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#c9a86c]" aria-hidden="true" />
+              <span>
+                Aucune bouteille en stock n’a encore d’apogée « À boire » ou « À point ».
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMode('all')}
+              className="min-h-[40px] px-4 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] text-xs font-semibold text-[#14110e] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Chercher dans tout le stock
+            </button>
+          </div>
+        )}
 
         {error && (
           <div
@@ -334,7 +355,7 @@ export function SommelierView({
                       <button
                         type="button"
                         onClick={() => onLocateWine(wine)}
-                        className="flex-1 min-h-[38px] px-3 rounded-full border border-white/[0.08] bg-white/[0.03] hover:border-[#c9a86c]/50 text-xs text-[#e0c38e] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        className="flex-1 min-h-[40px] px-3 rounded-full border border-white/[0.08] bg-white/[0.03] hover:border-[#c9a86c]/50 text-xs text-[#e0c38e] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Voir dans la cave</span>
@@ -343,7 +364,7 @@ export function SommelierView({
                         type="button"
                         disabled={wine.stock <= 0}
                         onClick={() => onConsumeWine(wine)}
-                        className="min-h-[38px] px-3.5 rounded-full bg-[#7c2434] hover:bg-[#932c3f] disabled:opacity-40 text-xs font-medium text-[#f4efe8] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                        className="min-h-[40px] px-3.5 rounded-full bg-[#7c2434] hover:bg-[#932c3f] disabled:opacity-40 text-xs font-medium text-[#f4efe8] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Sortir (-1)</span>

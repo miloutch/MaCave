@@ -8,7 +8,6 @@ import {
   AlertCircle,
   RotateCcw,
   Trash2,
-  Server,
   Sparkles,
   Loader2,
   Wand2,
@@ -64,7 +63,7 @@ interface ToolsViewProps {
     photoSourceDomain?: string
   ) => void;
   onRepairEncoding: () => void;
-  onBackfillFromExcel: () => void;
+  onBackfillFromCsv: (csvText: string, fileName: string, mapEstimationToPurchasePrice?: boolean) => void;
   onNotify: (message: string, kind?: 'success' | 'error' | 'info') => void;
 }
 
@@ -99,7 +98,7 @@ export function ToolsView({
   onOpenRealPhotoPicker,
   onUpdateWinePhoto,
   onRepairEncoding,
-  onBackfillFromExcel,
+  onBackfillFromCsv,
   onNotify,
 }: ToolsViewProps) {
   const [vinsFile, setVinsFile] = useState<LoadedFile | null>(null);
@@ -108,9 +107,11 @@ export function ToolsView({
   const [importMode, setImportMode] = useState<ImportMode>('merge');
   const [overwriteAi, setOverwriteAi] = useState(false);
   const [overwritePhotos, setOverwritePhotos] = useState(false);
+  const [backfillAsPurchasePrice, setBackfillAsPurchasePrice] = useState(false);
   const [showMissingPhotos, setShowMissingPhotos] = useState(false);
   const uploadTargetRef = useRef<Wine | null>(null);
   const singlePhotoInputRef = useRef<HTMLInputElement>(null);
+  const backfillInputRef = useRef<HTMLInputElement>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [importError, setImportError] = useState('');
   const [geminiReady, setGeminiReady] = useState<boolean | null>(null);
@@ -205,6 +206,30 @@ export function ToolsView({
     onNotify('Sauvegarde JSON complète exportée.');
   };
 
+  const handleExportJsonLight = () => {
+    const slim: CellarData = {
+      ...cellar,
+      wines: cellar.wines.map(({ photoUrl: _p, photoSource: _s, photoSourceDomain: _d, ...rest }) => rest),
+    };
+    const json = JSON.stringify(slim, null, 2);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadFile(json, `caveau-sauvegarde-legere-${stamp}.json`, 'application/json');
+    onNotify('Sauvegarde JSON légère (sans photos) exportée.');
+  };
+
+  const handleBackfillCsvPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const buffer = await file.arrayBuffer();
+      const { text } = decodeCsvBytes(buffer);
+      onBackfillFromCsv(text, file.name, backfillAsPurchasePrice);
+    } catch {
+      onNotify('Impossible de lire ce fichier CSV.', 'error');
+    }
+  };
+
   const handleRestoreJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -250,10 +275,10 @@ export function ToolsView({
         />
         <div className="relative z-10 p-6 md:p-7 space-y-1">
           <h1 className="font-serif text-3xl md:text-[42px] font-medium text-[#f4efe8] leading-tight">
-            Outils & Import PLOC
+            Outils & données
           </h1>
           <p className="text-sm text-[#d4cabd]">
-            Sauvegarde 100 % locale (IndexedDB), import natif des exports CSV PLOC et export complet.
+            Sauvegarde locale sur votre appareil, import/export de fichiers et enrichissement de vos fiches.
           </p>
         </div>
       </div>
@@ -263,10 +288,10 @@ export function ToolsView({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
-              Import CSV natif PLOC
+              Import / Export compatible PLOC
             </h2>
             <p className="text-xs text-[#bdb2a5] mt-1">
-              Séparateur auto (, ; ou tab), détection auto UTF-8 / UTF-16 / Windows-1252, décimales françaises (ex : 13,5) et liaison IdVin ↔ IdContact.
+              Détection automatique du séparateur (, ; ou tab), de l’encodage et liaison des vins avec leurs domaines.
             </p>
           </div>
           <button
@@ -328,7 +353,7 @@ export function ToolsView({
                 <span className="font-medium text-[#f4efe8]">{s.title}</span>
                 {s.file && <Check className="w-3.5 h-3.5 text-[#c8a56a]" aria-hidden="true" />}
               </div>
-              <div className="text-[#8a7e72] mt-1">
+              <div className="text-[#9a8d80] mt-1">
                 {s.file ? (
                   <span className="text-[#e0c38e] tabular-nums">
                     {s.file.name} · {s.file.rows} lignes · {s.file.encoding}
@@ -393,19 +418,19 @@ export function ToolsView({
             <div className="font-medium text-[#e0c38e]">Récapitulatif de l’import ({summary.mode === 'replace' ? 'Remplacement' : 'Fusion'})</div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs tabular-nums">
               <div>
-                <div className="text-[#8a7e72]">Zones créées</div>
+                <div className="text-[#9a8d80]">Zones créées</div>
                 <div className="font-mono text-lg text-[#f4efe8]">{summary.zonesCreated}</div>
               </div>
               <div>
-                <div className="text-[#8a7e72]">Références</div>
+                <div className="text-[#9a8d80]">Références</div>
                 <div className="font-mono text-lg text-[#f4efe8]">{summary.referencesImported}</div>
               </div>
               <div>
-                <div className="text-[#8a7e72]">Bouteilles placées</div>
+                <div className="text-[#9a8d80]">Bouteilles placées</div>
                 <div className="font-mono text-lg text-[#f4efe8]">{summary.bottlesPlaced}</div>
               </div>
               <div>
-                <div className="text-[#8a7e72]">À placer</div>
+                <div className="text-[#9a8d80]">À placer</div>
                 <div className="font-mono text-lg text-[#c8a56a]">{summary.bottlesUnplaced}</div>
               </div>
             </div>
@@ -463,29 +488,53 @@ export function ToolsView({
             </h2>
             <p className="text-xs text-[#bdb2a5] mt-1">
               {incompleteCount > 0
-                ? `${incompleteCount} référence(s) sur ${cellar.wines.length} ont des informations manquantes. Gemini complète appellations, cépages, degrés, apogées, températures, estimations et notes.`
+                ? `${incompleteCount} référence(s) sur ${cellar.wines.length} ont des informations manquantes. L’assistant complète appellations, cépages, degrés, apogées, températures, estimations et notes.`
                 : `Les ${cellar.wines.length} références de votre cave sont complètes.`}
             </p>
+            {geminiReady === false && (
+              <p className="text-xs text-[#f0b467] mt-1.5">
+                L’enrichissement automatique est momentanément indisponible.
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
             <button
               type="button"
-              onClick={onBackfillFromExcel}
-              className="min-h-[36px] px-3.5 rounded-full border border-[#c9a86c]/40 bg-[#1f1912] hover:bg-[#2a2218] text-xs text-[#e3c994] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              onClick={() => backfillInputRef.current?.click()}
+              className="min-h-[38px] px-3.5 rounded-full border border-[#c9a86c]/40 bg-[#1f1912] hover:bg-[#2a2218] text-xs text-[#e3c994] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-[#c9a86c]" aria-hidden="true" />
-              <span>Compléter depuis l’Excel</span>
+              <span>Compléter mes fiches depuis un CSV</span>
             </button>
+            <input
+              ref={backfillInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleBackfillCsvPick}
+              className="hidden"
+            />
             <button
               type="button"
               onClick={onRepairEncoding}
-              className="min-h-[36px] px-3.5 rounded-full border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] text-xs text-[#e6dfd5] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[38px] px-3.5 rounded-full border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] text-xs text-[#e6dfd5] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Wand2 className="w-3.5 h-3.5 text-[#c9a86c]" aria-hidden="true" />
               <span>Réparer les accents</span>
             </button>
           </div>
         </div>
+
+        <label className="flex items-center gap-2 text-xs text-[#bdb2a5] cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={backfillAsPurchasePrice}
+            onChange={(e) => setBackfillAsPurchasePrice(e.target.checked)}
+            className="accent-[#c9a86c] w-4 h-4 rounded"
+          />
+          <span>
+            Lors de l’import CSV de rattrapage, importer la colonne « Estimation » comme prix d’achat
+          </span>
+        </label>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-white/[0.06]">
           <label className="flex items-center gap-2 text-xs text-[#e6dfd5] cursor-pointer select-none">
@@ -649,7 +698,7 @@ export function ToolsView({
                           {w.nom}
                           {w.millesime ? ` · ${w.millesime}` : ''}
                         </p>
-                        <p className="text-[11px] text-[#8e8276] truncate">
+                        <p className="text-[11px] text-[#9a8d80] truncate">
                           {[w.producteur, w.appellation].filter(Boolean).join(' · ') || 'Sans producteur'}
                         </p>
                       </div>
@@ -657,7 +706,7 @@ export function ToolsView({
                         <button
                           type="button"
                           onClick={() => onOpenRealPhotoPicker(w)}
-                          className="min-h-[30px] px-2.5 rounded-full border border-[#c9a86c]/40 hover:bg-[#c9a86c]/15 text-[11px] text-[#e0c38e] inline-flex items-center gap-1 cursor-pointer"
+                          className="min-h-[38px] px-3 rounded-full border border-[#c9a86c]/40 hover:bg-[#c9a86c]/15 text-[11px] text-[#e0c38e] inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Search className="w-3 h-3" aria-hidden="true" />
                           <span>Chercher</span>
@@ -668,7 +717,7 @@ export function ToolsView({
                             uploadTargetRef.current = w;
                             singlePhotoInputRef.current?.click();
                           }}
-                          className="min-h-[30px] px-2.5 rounded-full border border-white/[0.12] hover:bg-white/[0.08] text-[11px] text-[#d4cabd] inline-flex items-center gap-1 cursor-pointer"
+                          className="min-h-[38px] px-3 rounded-full border border-white/[0.12] hover:bg-white/[0.08] text-[11px] text-[#d4cabd] inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Camera className="w-3 h-3" aria-hidden="true" />
                           <span>Photo</span>
@@ -718,9 +767,20 @@ export function ToolsView({
             >
               <span className="flex items-center gap-2">
                 <FileJson className="w-4 h-4 text-[#c8a56a]" aria-hidden="true" />
-                Exporter sauvegarde complète (JSON)
+                Exporter sauvegarde complète (avec photos)
               </span>
-              <Download className="w-3.5 h-3.5 text-[#8a7e72]" aria-hidden="true" />
+              <Download className="w-3.5 h-3.5 text-[#9a8d80]" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleExportJsonLight}
+              className="min-h-[42px] px-4 rounded-lg border border-[#322c28] bg-[#1a1715] hover:border-[#c8a56a]/60 text-xs font-medium text-[#e6dfd5] inline-flex items-center justify-between cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <FileJson className="w-4 h-4 text-[#9a8d80]" aria-hidden="true" />
+                Exporter JSON léger (sans photos)
+              </span>
+              <Download className="w-3.5 h-3.5 text-[#9a8d80]" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -731,7 +791,7 @@ export function ToolsView({
                 <FileSpreadsheet className="w-4 h-4 text-[#c8a56a]" aria-hidden="true" />
                 Exporter CSV compatible PLOC (3 fichiers)
               </span>
-              <Download className="w-3.5 h-3.5 text-[#8a7e72]" aria-hidden="true" />
+              <Download className="w-3.5 h-3.5 text-[#9a8d80]" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -753,77 +813,56 @@ export function ToolsView({
           </div>
         </div>
 
-        {/* 3. Gemini Server Connection & Data Reset */}
-        <div className="space-y-6">
-          <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-3">
-            <h2 className="font-serif text-2xl font-medium text-[#f4efe8] flex items-center gap-2">
-              <Server className="w-5 h-5 text-[#c9a86c]" aria-hidden="true" />
-              Service Gemini
+        {/* 3. Data Reset */}
+        <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-4 flex flex-col justify-between">
+          <div className="space-y-2">
+            <h2 className="font-serif text-2xl font-medium text-[#f4efe8]">
+              Gestion des données locales
             </h2>
             <p className="text-xs text-[#bdb2a5] leading-relaxed">
-              Les appels à l’API Gemini (enrichissement de fiches, lecture d’étiquettes et Sommelier)
-              passent par le serveur de l’application à l’aide de{' '}
-              <span className="font-mono text-[#e0c38e]">GEMINI_API_KEY</span> configurée dans les Secrets.
-              Aucun quota interne n’est appliqué : seule la limite renvoyée par Google Gemini s’applique,
-              avec bascule automatique vers <span className="font-mono text-[#e0c38e]">gemini-3.5-flash-lite</span>{' '}
-              si <span className="font-mono text-[#e0c38e]">gemini-helium</span> atteint son plafond journalier.
+              Vos vins, casiers, notes de dégustation et photos sont conservés localement sur cet appareil. Pensez à exporter une sauvegarde JSON avant toute réinitialisation.
             </p>
-            <div className="text-xs pt-1">
-              {geminiReady === null ? (
-                <span className="text-[#8e8276]">Vérification de la configuration…</span>
-              ) : geminiReady ? (
-                <span className="text-[#d9bd86]">✓ Configuré et prêt sur le serveur</span>
-              ) : (
-                <span className="text-[#f0b467]">
-                  Variable GEMINI_API_KEY absente — configurez-la dans Settings &gt; Secrets.
-                </span>
-              )}
-            </div>
           </div>
+          <div className="flex flex-wrap items-center gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={onResetDemo}
+              className="min-h-[40px] px-4 rounded-lg border border-[#322c28] bg-[#1c1917] hover:bg-[#26221f] text-xs text-[#f4efe8] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#c8a56a]" aria-hidden="true" />
+              Charger la cave de démo
+            </button>
 
-          <div className="rounded-2xl border border-white/[0.06] bg-[#12100e] p-6 space-y-3">
-            <h3 className="text-sm font-medium text-[#f4efe8]">Gestion des données locales</h3>
-            <div className="flex flex-wrap items-center gap-2.5">
+            {!confirmClear ? (
               <button
                 type="button"
-                onClick={onResetDemo}
-                className="min-h-[38px] px-3.5 rounded-lg border border-[#322c28] bg-[#1c1917] hover:bg-[#26221f] text-xs text-[#f4efe8] inline-flex items-center gap-1.5 cursor-pointer"
+                onClick={() => setConfirmClear(true)}
+                className="min-h-[40px] px-4 rounded-lg border border-[#42262b] bg-[#1e1214] hover:bg-[#2c191c] text-xs text-[#f094a3] inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-[#c8a56a]" aria-hidden="true" />
-                Charger la cave de démo
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                Vider la cave
               </button>
-
-              {!confirmClear ? (
+            ) : (
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setConfirmClear(true)}
-                  className="min-h-[38px] px-3.5 rounded-lg border border-[#42262b] bg-[#1e1214] hover:bg-[#2c191c] text-xs text-[#e39aa8] inline-flex items-center gap-1.5 cursor-pointer"
+                  onClick={() => {
+                    onClearAll();
+                    setConfirmClear(false);
+                  }}
+                  className="min-h-[40px] px-4 rounded-lg bg-[#8a263a] text-xs font-medium text-[#f4efe8] cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  Vider la cave
+                  Confirmer la suppression
                 </button>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClearAll();
-                      setConfirmClear(false);
-                    }}
-                    className="min-h-[38px] px-3.5 rounded-lg bg-[#8a263a] text-xs font-medium text-[#f4efe8] cursor-pointer"
-                  >
-                    Confirmer la suppression
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClear(false)}
-                    className="text-xs text-[#8a7e72] hover:text-[#f4efe8] cursor-pointer"
-                  >
-                    Annuler
-                  </button>
-                </div>
-              )}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="min-h-[40px] px-3 text-xs text-[#9a8d80] hover:text-[#f4efe8] cursor-pointer"
+                >
+                  Annuler
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </section>

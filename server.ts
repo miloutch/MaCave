@@ -10,6 +10,10 @@ import {
   searchRealBottlePhotos,
 } from './server/winePhotoFinder.ts';
 import {
+  findWineMarketPrice,
+  type WinePriceEstimateResult,
+} from './server/winePriceFinder.ts';
+import {
   formatGeminiError,
   runGeminiWithFallback,
   VOICE_MODEL_CHAIN,
@@ -205,6 +209,89 @@ app.post('/api/wine-photo/auto-fetch', async (req, res) => {
     res.json({ results });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Erreur lors de la récupération automatique.';
+    res.status(502).json({ error: msg });
+  }
+});
+
+app.post('/api/wine-price/search', async (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const idVin = typeof body.idVin === 'string' && body.idVin.trim() ? body.idVin.trim() : 'wine';
+    const nom = typeof body.nom === 'string' ? body.nom.trim() : '';
+    const producteur = typeof body.producteur === 'string' ? body.producteur.trim() : '';
+    if (!nom && !producteur) {
+      res.status(400).json({ error: 'Renseignez au moins le nom du vin ou le domaine.' });
+      return;
+    }
+    const millesime =
+      typeof body.millesime === 'number' && Number.isFinite(body.millesime)
+        ? Math.round(body.millesime)
+        : null;
+
+    const result = await findWineMarketPrice({
+      idVin,
+      nom: nom || producteur,
+      producteur,
+      millesime,
+      couleur: typeof body.couleur === 'string' ? body.couleur.trim() : '',
+      appellation: typeof body.appellation === 'string' ? body.appellation.trim() : '',
+      region: typeof body.region === 'string' ? body.region.trim() : '',
+      formatBouteille: typeof body.formatBouteille === 'string' ? body.formatBouteille.trim() : '',
+    });
+
+    res.json({ result });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Erreur lors de la recherche du prix actuel.';
+    res.status(502).json({ error: msg });
+  }
+});
+
+app.post('/api/wine-price/auto-fetch', async (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const wines = Array.isArray(body.wines) ? body.wines.slice(0, 4) : [];
+    if (wines.length === 0) {
+      res.status(400).json({ error: 'Aucun vin fourni.' });
+      return;
+    }
+
+    const tasks = wines.map(async (raw: Record<string, unknown>) => {
+      const idVin = typeof raw?.idVin === 'string' ? raw.idVin.trim() : '';
+      const nom = typeof raw?.nom === 'string' ? raw.nom.trim() : '';
+      const producteur = typeof raw?.producteur === 'string' ? raw.producteur.trim() : '';
+      if (!idVin || (!nom && !producteur)) return null;
+      const millesime =
+        typeof raw?.millesime === 'number' && Number.isFinite(raw.millesime)
+          ? Math.round(raw.millesime)
+          : null;
+
+      try {
+        return await findWineMarketPrice({
+          idVin,
+          nom: nom || producteur,
+          producteur,
+          millesime,
+          couleur: typeof raw?.couleur === 'string' ? raw.couleur.trim() : '',
+          appellation: typeof raw?.appellation === 'string' ? raw.appellation.trim() : '',
+          region: typeof raw?.region === 'string' ? raw.region.trim() : '',
+          formatBouteille: typeof raw?.formatBouteille === 'string' ? raw.formatBouteille.trim() : '',
+        });
+      } catch {
+        return null;
+      }
+    });
+
+    const settled = await Promise.allSettled(tasks);
+    const results: WinePriceEstimateResult[] = [];
+    for (const item of settled) {
+      if (item.status === 'fulfilled' && item.value) {
+        results.push(item.value);
+      }
+    }
+
+    res.json({ results });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Erreur lors de l’actualisation des estimations.';
     res.status(502).json({ error: msg });
   }
 });

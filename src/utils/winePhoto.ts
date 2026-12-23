@@ -233,3 +233,39 @@ export function formatShortVintage(millesime: number | null): string {
   if (!millesime) return 'NM';
   return String(millesime).slice(-2);
 }
+
+export interface BottleFormatBadge {
+  short: string;
+  label: string;
+  factor75cl: number;
+}
+
+/**
+ * Identify non-standard bottle formats for visual cueing in racks/lists
+ * and 75cl-equivalent cellar volume calculation.
+ */
+export function getBottleFormatBadge(formatBouteille?: string | null): BottleFormatBadge | null {
+  const raw = (formatBouteille ?? '').trim();
+  if (!raw) return null;
+  const n = stripAccents(raw);
+  if (n.includes('mathusalem') || n.includes('methuselah') || n.includes('600')) {
+    return { short: 'Ma', label: 'Mathusalem (6 L)', factor75cl: 8 };
+  }
+  if (n.includes('rehoboam') || n.includes('450')) {
+    return { short: 'R', label: 'Réhoboam (4,5 L)', factor75cl: 6 };
+  }
+  if (n.includes('jeroboam') || n.includes('double magnum') || n.includes('300') || n.includes('3 l')) {
+    return { short: 'J', label: 'Jéroboam (3 L)', factor75cl: 4 };
+  }
+  if (n.includes('magnum') || n.includes('150') || n.includes('1,5 l') || n.includes('1.5 l')) {
+    return { short: 'M', label: 'Magnum (1,5 L)', factor75cl: 2 };
+  }
+  if (n.includes('demi') || n.includes('37,5') || n.includes('37.5') || n.includes('375') || n.includes('fillette')) {
+    return { short: '½', label: 'Demi-bouteille (37,5 cl)', factor75cl: 0.5 };
+  }
+  if (n.includes('clavelin') || n.includes('62 cl') || n.includes('620')) {
+    return { short: 'Cl', label: 'Clavelin (62 cl)', factor75cl: 62 / 75 };
+  }
+  return null;
+}
+

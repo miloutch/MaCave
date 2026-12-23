@@ -46,6 +46,11 @@ export interface Wine {
   apogee: string;
   tempService: string;
   estimation: number | null;
+  estimationSourceLabel?: string;
+  estimationSourceUrl?: string;
+  estimationUpdatedAt?: string;
+  estimationOffersCount?: number;
+  prixAchat?: number | null;
   note: number | null;
   commentaires: string;
   idDocument: string;
@@ -96,7 +101,13 @@ export interface ConsumedEntry {
   region: string;
   dateConsommation: string; // ISO date string
   emplacement?: string;
+  originalSlot?: {
+    zoneName: string;
+    ligne: number;
+    colonne: number;
+  };
   noteDegustation?: string;
+  noteDegustationScore?: number | null;
 }
 
 export interface CellarData {

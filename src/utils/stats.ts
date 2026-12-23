@@ -1,5 +1,6 @@
-import type { CellarData, CompactStockItem, MaturityStatus, WineColor } from '../types/cellar';
+import type { CellarData, CompactStockItem, MaturityStatus, Wine, WineColor } from '../types/cellar';
 import { getMaturityStatus, MATURITY_LABELS } from './plocParser';
+import { getBottleFormatBadge } from './winePhoto';
 
 export interface ColorBreakdownItem {
   color: WineColor;
@@ -38,12 +39,39 @@ export interface ZoneBreakdownItem {
   byColor: ZoneColorCount[];
 }
 
+export interface PriceComparisonEntry {
+  wine: Wine;
+  prixAchat: number;
+  estimation: number | null;
+  deltaUnit: number | null;
+  deltaTotal: number | null;
+  deltaPct: number | null;
+  purchaseTotal: number;
+  estimatedTotal: number | null;
+}
+
 export interface CellarStats {
   totalBottles: number;
+  equivalent75clBottles: number;
+  largeFormatCount: number;
+  halfFormatCount: number;
   activeReferences: number;
   totalEstimatedValue: number;
+  estimatedRefCount: number;
+  estimatedCoveragePct: number;
+  totalPurchaseValue: number;
+  purchaseRefCount: number;
+  purchaseCoveragePct: number;
+  /** Active references that have BOTH prixAchat > 0 AND estimation > 0 */
+  comparableRefCount: number;
+  comparableBottleCount: number;
+  comparablePurchaseValue: number;
+  comparableEstimatedValue: number;
+  comparableDeltaValue: number;
+  comparableDeltaPct: number | null;
   drinkThisYearCount: number;
   atPeakCount: number;
+  pastCount: number;
   unplacedCount: number;
   byColor: ColorBreakdownItem[];
   byRegion: NamedCountItem[];
@@ -99,10 +127,21 @@ export function computeCellarStats(
   referenceYear = new Date().getFullYear()
 ): CellarStats {
   let totalBottles = 0;
+  let equivalent75clBottles = 0;
+  let largeFormatCount = 0;
+  let halfFormatCount = 0;
   let activeReferences = 0;
   let totalEstimatedValue = 0;
+  let estimatedRefCount = 0;
+  let totalPurchaseValue = 0;
+  let purchaseRefCount = 0;
+  let comparableRefCount = 0;
+  let comparableBottleCount = 0;
+  let comparablePurchaseValue = 0;
+  let comparableEstimatedValue = 0;
   let drinkThisYearCount = 0;
   let atPeakCount = 0;
+  let pastCount = 0;
 
   const colorMap = new Map<WineColor, { bottles: number; references: number; value: number }>([
     ['Rouge', { bottles: 0, references: 0, value: 0 }],
@@ -126,8 +165,37 @@ export function computeCellarStats(
     activeReferences++;
     totalBottles += w.stock;
 
-    const val = (w.estimation ?? 0) * w.stock;
+    const fmt = getBottleFormatBadge(w.formatBouteille);
+    if (fmt) {
+      equivalent75clBottles += w.stock * fmt.factor75cl;
+      if (fmt.factor75cl >= 2) largeFormatCount += w.stock;
+      else if (fmt.factor75cl < 0.7) halfFormatCount += w.stock;
+    } else {
+      equivalent75clBottles += w.stock;
+    }
+
+    const hasEstimation =
+      w.estimation !== null && w.estimation !== undefined && w.estimation > 0;
+    const hasPurchase =
+      w.prixAchat !== null && w.prixAchat !== undefined && w.prixAchat > 0;
+
+    if (hasEstimation) {
+      estimatedRefCount++;
+    }
+    const val = (hasEstimation ? w.estimation! : 0) * w.stock;
     totalEstimatedValue += val;
+
+    if (hasPurchase) {
+      purchaseRefCount++;
+      const buyVal = w.prixAchat! * w.stock;
+      totalPurchaseValue += buyVal;
+      if (hasEstimation) {
+        comparableRefCount++;
+        comparableBottleCount += w.stock;
+        comparablePurchaseValue += buyVal;
+        comparableEstimatedValue += val;
+      }
+    }
 
     const col = colorMap.get(w.couleur);
     if (col) {
@@ -146,7 +214,15 @@ export function computeCellarStats(
     maturityMap.set(mat, (maturityMap.get(mat) ?? 0) + w.stock);
     if (mat === 'to_drink') drinkThisYearCount += w.stock;
     if (mat === 'peak') atPeakCount += w.stock;
+    if (mat === 'past') pastCount += w.stock;
   }
+
+  const comparableDeltaValue =
+    comparableRefCount > 0 ? comparableEstimatedValue - comparablePurchaseValue : 0;
+  const comparableDeltaPct =
+    comparableRefCount > 0 && comparablePurchaseValue > 0
+      ? Math.round((comparableDeltaValue / comparablePurchaseValue) * 1000) / 10
+      : null;
 
   const byColor: ColorBreakdownItem[] = Array.from(colorMap.entries())
     .map(([color, stats]) => ({ color, ...stats }))
@@ -166,7 +242,7 @@ export function computeCellarStats(
       return Number(a.label) - Number(b.label);
     });
 
-  const maturityOrder: MaturityStatus[] = ['to_drink', 'peak', 'wait', 'past', 'unknown'];
+  const maturityOrder: MaturityStatus[] = ['past', 'to_drink', 'peak', 'wait', 'unknown'];
   const byMaturity: MaturityBreakdownItem[] = maturityOrder
     .map((status) => ({
       status,
@@ -177,10 +253,25 @@ export function computeCellarStats(
 
   return {
     totalBottles,
+    equivalent75clBottles: Math.round(equivalent75clBottles * 10) / 10,
+    largeFormatCount,
+    halfFormatCount,
     activeReferences,
     totalEstimatedValue,
+    estimatedRefCount,
+    estimatedCoveragePct: activeReferences > 0 ? Math.round((estimatedRefCount / activeReferences) * 100) : 0,
+    totalPurchaseValue,
+    purchaseRefCount,
+    purchaseCoveragePct: activeReferences > 0 ? Math.round((purchaseRefCount / activeReferences) * 100) : 0,
+    comparableRefCount,
+    comparableBottleCount,
+    comparablePurchaseValue,
+    comparableEstimatedValue,
+    comparableDeltaValue,
+    comparableDeltaPct,
     drinkThisYearCount,
     atPeakCount,
+    pastCount,
     unplacedCount: data.unplaced.length,
     byColor,
     byRegion,
@@ -188,6 +279,37 @@ export function computeCellarStats(
     byMaturity,
     byZone: computeZoneBreakdowns(data),
   };
+}
+
+/**
+ * Returns active-stock wines that have a recorded purchase price (`prixAchat > 0`),
+ * paired with their current estimation and unit/total/percentage variations.
+ */
+export function computePriceComparisons(data: CellarData): PriceComparisonEntry[] {
+  const entries: PriceComparisonEntry[] = [];
+  for (const w of data.wines) {
+    if (w.stock <= 0) continue;
+    if (w.prixAchat === null || w.prixAchat === undefined || w.prixAchat <= 0) continue;
+    const prixAchat = w.prixAchat;
+    const hasEstimation =
+      w.estimation !== null && w.estimation !== undefined && w.estimation > 0;
+    const estimation = hasEstimation ? w.estimation! : null;
+    const deltaUnit = estimation !== null ? estimation - prixAchat : null;
+    const deltaTotal = deltaUnit !== null ? deltaUnit * w.stock : null;
+    const deltaPct =
+      deltaUnit !== null ? Math.round((deltaUnit / prixAchat) * 1000) / 10 : null;
+    entries.push({
+      wine: w,
+      prixAchat,
+      estimation,
+      deltaUnit,
+      deltaTotal,
+      deltaPct,
+      purchaseTotal: prixAchat * w.stock,
+      estimatedTotal: estimation !== null ? estimation * w.stock : null,
+    });
+  }
+  return entries;
 }
 
 /**

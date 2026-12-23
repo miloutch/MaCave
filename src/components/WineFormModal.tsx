@@ -12,6 +12,8 @@ import { WINE_COLORS } from '../utils/wineTheme';
 import { WineBottleThumb } from './WineBottleThumb';
 import { RealPhotoPickerModal } from './RealPhotoPickerModal';
 
+import { findDuplicateWine } from '../utils/cellarActions';
+
 interface WineFormModalProps {
   open: boolean;
   initialWine?: Wine | null;
@@ -22,6 +24,7 @@ interface WineFormModalProps {
   onClose: () => void;
   onSaveWine: (wine: Wine, targetSlot?: { zoneName: string; ligne: number; colonne: number } | null) => void;
   onPlaceUnplaced: (unplacedId: string, targetSlot: { zoneName: string; ligne: number; colonne: number }) => void;
+  onIncrementExisting?: (existingWine: Wine, addCount: number, targetSlot?: { zoneName: string; ligne: number; colonne: number } | null) => void;
 }
 
 interface FormState {
@@ -41,6 +44,7 @@ interface FormState {
   apogee: string;
   tempService: string;
   estimation: string;
+  prixAchat: string;
   note: string;
   tags: string;
   commentaires: string;
@@ -66,6 +70,7 @@ const EMPTY_FORM: FormState = {
   apogee: '',
   tempService: '',
   estimation: '',
+  prixAchat: '',
   note: '',
   tags: '',
   commentaires: '',
@@ -92,6 +97,7 @@ function wineToForm(w: Wine): FormState {
     apogee: w.apogee,
     tempService: w.tempService,
     estimation: w.estimation !== null ? String(w.estimation).replace('.', ',') : '',
+    prixAchat: w.prixAchat !== null && w.prixAchat !== undefined ? String(w.prixAchat).replace('.', ',') : '',
     note: w.note !== null ? String(w.note).replace('.', ',') : '',
     tags: w.tags,
     commentaires: w.commentaires,
@@ -111,6 +117,7 @@ export function WineFormModal({
   onClose,
   onSaveWine,
   onPlaceUnplaced,
+  onIncrementExisting,
 }: WineFormModalProps) {
   const isEditing = Boolean(initialWine);
   const canPickUnplaced = Boolean(targetSlot && !isEditing && unplacedBottles.length > 0);
@@ -257,6 +264,7 @@ export function WineFormModal({
       apogee: form.apogee.trim(),
       tempService: form.tempService.trim(),
       estimation: parseFrenchNumber(form.estimation),
+      prixAchat: parseFrenchNumber(form.prixAchat),
       note: parseFrenchNumber(form.note),
       commentaires: form.commentaires.trim(),
       idDocument: initialWine?.idDocument || '',
@@ -274,6 +282,23 @@ export function WineFormModal({
     onSaveWine(wine, isEditing ? null : targetSlot);
   };
 
+  const parsedStockInput = Math.max(0, Math.round(parseFrenchNumber(form.stock) ?? 1));
+  const parsedVintageInput = form.millesime.trim()
+    ? Math.round(parseFrenchNumber(form.millesime) ?? 0) || null
+    : null;
+  const duplicateMatch = !isEditing
+    ? findDuplicateWine(Array.from(winesById.values()), {
+        idVin: '',
+        nom: form.nom,
+        millesime: parsedVintageInput,
+        couleur: form.couleur,
+        formatBouteille: form.formatBouteille || '75 cl',
+      })
+    : null;
+  const isStockBelowPlaced = Boolean(
+    isEditing && initialWine && initialWine.stockEnCave > 0 && parsedStockInput < initialWine.stockEnCave
+  );
+
   const previewWineObj = {
     couleur: form.couleur,
     region: form.region,
@@ -285,8 +310,8 @@ export function WineFormModal({
   };
 
   const inputCls =
-    'w-full rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none px-3.5 py-2 text-sm text-[#f4efe8] placeholder:text-[#6f645a] transition-colors';
-  const labelCls = 'block text-xs text-[#a89c8f] mb-1';
+    'w-full min-h-[42px] rounded-xl bg-[#0b0a09] border border-white/[0.08] focus:border-[#c9a86c]/70 focus:outline-none px-3.5 py-2 text-sm text-[#f4efe8] placeholder:text-[#8e8276] transition-colors';
+  const labelCls = 'block text-xs text-[#b8aca0] mb-1';
 
   return (
     <div
@@ -645,6 +670,31 @@ export function WineFormModal({
                     />
                   </div>
                 </div>
+                {isStockBelowPlaced && initialWine && (
+                  <div className="sm:col-span-2 rounded-xl border border-[#f0b260]/45 bg-[#22190f] px-3.5 py-2.5 text-xs text-[#f0cfa0] flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-[#f0b260] mt-0.5" aria-hidden="true" />
+                    <span>
+                      {initialWine.stockEnCave} bouteille(s) sont actuellement placées dans vos casiers. À l’enregistrement, vous pourrez choisir quels emplacements libérer.
+                    </span>
+                  </div>
+                )}
+                {duplicateMatch && onIncrementExisting && (
+                  <div className="sm:col-span-2 rounded-xl border border-[#c9a86c]/45 bg-[#1e1812] px-3.5 py-2.5 text-xs text-[#e6dfd5] flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[#e3c994] font-medium">Déjà en cave : </span>
+                      <span>
+                        {duplicateMatch.nom} {duplicateMatch.millesime ?? 'NM'} (stock actuel : {duplicateMatch.stock})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onIncrementExisting(duplicateMatch, Math.max(1, parsedStockInput), targetSlot)}
+                      className="min-h-[34px] px-3.5 rounded-full bg-[#c9a86c] hover:bg-[#d8b87d] text-[#14110e] font-semibold whitespace-nowrap cursor-pointer"
+                    >
+                      Ajouter +{Math.max(1, parsedStockInput)} à cette fiche
+                    </button>
+                  </div>
+                )}
                 <div>
                   <label htmlFor="wf-appellation" className={labelCls}>Appellation</label>
                   <input
@@ -710,7 +760,7 @@ export function WineFormModal({
                     className={inputCls}
                   />
                 </div>
-                <div className="grid grid-cols-3 gap-2 sm:col-span-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:col-span-2">
                   <div>
                     <label htmlFor="wf-alcool" className={labelCls}>Alcool (%)</label>
                     <input
@@ -719,6 +769,17 @@ export function WineFormModal({
                       value={form.degreAlcool}
                       onChange={(e) => handleField('degreAlcool', e.target.value)}
                       placeholder="13,5"
+                      className={`${inputCls} font-mono tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="wf-prix-achat" className={labelCls}>Prix d’achat (€)</label>
+                    <input
+                      id="wf-prix-achat"
+                      type="text"
+                      value={form.prixAchat}
+                      onChange={(e) => handleField('prixAchat', e.target.value)}
+                      placeholder="32"
                       className={`${inputCls} font-mono tabular-nums`}
                     />
                   </div>

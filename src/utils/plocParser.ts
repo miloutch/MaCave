@@ -981,6 +981,21 @@ function mergeWineMissingFields(
   return { wine, filledCount, vintageFilled };
 }
 
+export interface BackfillOptions {
+  /**
+   * When true, copies the CSV "Estimation" column (when > 0) into `prixAchat`
+   * for any matched wine whose `prixAchat` is currently empty (null/undefined).
+   * Never overwrites an existing user-entered `prixAchat`.
+   */
+  mapEstimationToPurchasePrice?: boolean;
+  /**
+   * When true (typically paired with `mapEstimationToPurchasePrice`), leaves all
+   * other wine fields—including current `estimation`—untouched and only populates
+   * missing `prixAchat` values.
+   */
+  onlyPurchasePrice?: boolean;
+}
+
 export interface BackfillResult {
   data: CellarData;
   winesMatched: number;
@@ -988,15 +1003,22 @@ export interface BackfillResult {
   fieldsFilled: number;
   vintagesFilled: number;
   slotsUpdated: number;
+  purchasePricesFilled: number;
 }
 
 /**
  * Fill missing metadata (millésime, producteur, appellation, cépages, degré, apogée,
  * T° de service, estimation, format, etc.) and repair corrupted text on existing cellar
  * wines using a reference PLOC Vins CSV export — without overwriting photos, AI notes,
- * stock counts, or rack placements.
+ * stock counts, or rack placements. Optionally maps the CSV "Estimation" column to
+ * `prixAchat` (purchase price) without altering current market `estimation`.
  */
-export function backfillCellarFromVinsCsv(cellar: CellarData, vinsCsv: string): BackfillResult {
+export function backfillCellarFromVinsCsv(
+  cellar: CellarData,
+  vinsCsv: string,
+  options: BackfillOptions = {}
+): BackfillResult {
+  const { mapEstimationToPurchasePrice = false, onlyPurchasePrice = false } = options;
   const csvWines = parseWinesCsv(vinsCsv);
   if (csvWines.length === 0 || cellar.wines.length === 0) {
     return {
@@ -1006,6 +1028,7 @@ export function backfillCellarFromVinsCsv(cellar: CellarData, vinsCsv: string): 
       fieldsFilled: 0,
       vintagesFilled: 0,
       slotsUpdated: 0,
+      purchasePricesFilled: 0,
     };
   }
 
@@ -1019,18 +1042,45 @@ export function backfillCellarFromVinsCsv(cellar: CellarData, vinsCsv: string): 
   let winesUpdated = 0;
   let fieldsFilled = 0;
   let vintagesFilled = 0;
+  let purchasePricesFilled = 0;
 
   const wines = cellar.wines.map((existing) => {
     const match = findMatchingCsvWine(existing, csvWines, byExactId);
     if (!match) return existing;
     winesMatched++;
-    const res = mergeWineMissingFields(existing, match);
-    if (res.filledCount > 0) {
-      winesUpdated++;
-      fieldsFilled += res.filledCount;
+
+    let nextWine = existing;
+    let wineFilledCount = 0;
+
+    if (!onlyPurchasePrice) {
+      const res = mergeWineMissingFields(existing, match);
+      nextWine = res.wine;
+      wineFilledCount += res.filledCount;
       if (res.vintageFilled) vintagesFilled++;
+
+      // When the CSV Estimation column represents purchase price, don't copy it into current estimation
+      if (mapEstimationToPurchasePrice && existing.estimation === null && match.estimation !== null) {
+        nextWine = { ...nextWine, estimation: existing.estimation };
+        wineFilledCount = Math.max(0, wineFilledCount - 1);
+      }
     }
-    return res.wine;
+
+    if (
+      mapEstimationToPurchasePrice &&
+      (nextWine.prixAchat === null || nextWine.prixAchat === undefined) &&
+      match.estimation !== null &&
+      match.estimation > 0
+    ) {
+      nextWine = { ...nextWine, prixAchat: match.estimation };
+      wineFilledCount++;
+      purchasePricesFilled++;
+    }
+
+    if (wineFilledCount > 0) {
+      winesUpdated++;
+      fieldsFilled += wineFilledCount;
+    }
+    return nextWine;
   });
 
   if (winesUpdated === 0) {
@@ -1041,6 +1091,23 @@ export function backfillCellarFromVinsCsv(cellar: CellarData, vinsCsv: string): 
       fieldsFilled: 0,
       vintagesFilled: 0,
       slotsUpdated: 0,
+      purchasePricesFilled: 0,
+    };
+  }
+
+  if (onlyPurchasePrice) {
+    return {
+      data: {
+        ...cellar,
+        updatedAt: new Date().toISOString(),
+        wines,
+      },
+      winesMatched,
+      winesUpdated,
+      fieldsFilled,
+      vintagesFilled: 0,
+      slotsUpdated: 0,
+      purchasePricesFilled,
     };
   }
 
@@ -1083,6 +1150,7 @@ export function backfillCellarFromVinsCsv(cellar: CellarData, vinsCsv: string): 
     fieldsFilled,
     vintagesFilled,
     slotsUpdated,
+    purchasePricesFilled,
   };
 }
 
