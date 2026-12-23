@@ -106,7 +106,7 @@ app.post('/api/wine-photo/search', async (req, res) => {
         ? Math.round(body.millesime)
         : null;
     const limit = typeof body.limit === 'number' ? Math.max(1, Math.min(12, Math.round(body.limit))) : 6;
-    const candidates = await searchRealBottlePhotos(
+    const searchPromise = searchRealBottlePhotos(
       {
         nom: nom || producteur,
         producteur,
@@ -117,6 +117,10 @@ app.post('/api/wine-photo/search', async (req, res) => {
       },
       limit
     );
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Délai de recherche de photo dépassé.')), 7500)
+    );
+    const candidates = await Promise.race([searchPromise, timeoutPromise]);
     res.json({ candidates });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Erreur lors de la recherche de photo.';
