@@ -202,7 +202,7 @@ export function ToolsView({
   const handleExportJson = () => {
     const json = JSON.stringify(cellar, null, 2);
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadFile(json, `caveau-sauvegarde-${stamp}.json`, 'application/json');
+    downloadFile(json, `gusdarkcellar-sauvegarde-${stamp}.json`, 'application/json');
     onNotify('Sauvegarde JSON complète exportée.');
   };
 
@@ -213,7 +213,7 @@ export function ToolsView({
     };
     const json = JSON.stringify(slim, null, 2);
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadFile(json, `caveau-sauvegarde-legere-${stamp}.json`, 'application/json');
+    downloadFile(json, `gusdarkcellar-sauvegarde-legere-${stamp}.json`, 'application/json');
     onNotify('Sauvegarde JSON légère (sans photos) exportée.');
   };
 

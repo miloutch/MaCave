@@ -936,7 +936,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Caveau server listening on http://localhost:${PORT}`);
+    console.log(`GusdarkCellar server listening on http://localhost:${PORT}`);
   });
 }
 

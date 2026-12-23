@@ -1150,9 +1150,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => navigateToTab('cave')}
-            className="font-serif text-[26px] font-medium tracking-tight text-cellar-text whitespace-nowrap shrink-0 cursor-pointer"
+            className="font-serif text-[22px] sm:text-[26px] font-medium tracking-tight text-cellar-text whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Caveau
+            GusdarkCellar
           </button>
 
           {/* Zone 2: Desktop 5-tab navigation */}
