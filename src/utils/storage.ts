@@ -15,9 +15,13 @@ function isHeavyInlinePhoto(url?: string): url is string {
   return Boolean(url && url.startsWith('data:image/') && url.length > 4_000);
 }
 
+let cachedDbPromise: Promise<IDBDatabase> | null = null;
+
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (cachedDbPromise) return cachedDbPromise;
+  cachedDbPromise = new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
+      cachedDbPromise = null;
       reject(new Error('IndexedDB indisponible'));
       return;
     }
@@ -31,9 +35,23 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(PHOTOS_STORE_NAME);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('Erreur ouverture IndexedDB'));
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        cachedDbPromise = null;
+      };
+      db.onclose = () => {
+        cachedDbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      cachedDbPromise = null;
+      reject(req.error ?? new Error('Erreur ouverture IndexedDB'));
+    };
   });
+  return cachedDbPromise;
 }
 
 export async function loadCellarData(): Promise<CellarData | null> {
@@ -75,7 +93,6 @@ export async function loadCellarData(): Promise<CellarData | null> {
       tx.oncomplete = () => resolve({ data, photosMap });
       tx.onerror = () => reject(tx.error);
     });
-    db.close();
 
     if (data && Array.isArray(data.wines)) {
       lastSavedPhotos.clear();
@@ -154,7 +171,6 @@ export async function saveCellarData(data: CellarData): Promise<void> {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    db.close();
 
     for (const item of photosToPut) {
       lastSavedPhotos.set(item.idVin, item.url);
@@ -201,7 +217,6 @@ export async function clearCellarStorage(): Promise<void> {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    db.close();
   } catch {
     // ignore
   }

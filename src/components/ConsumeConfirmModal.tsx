@@ -221,7 +221,7 @@ export function ConsumeConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-0 md:p-4 bg-black/82 backdrop-blur-[3px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-0 md:p-4 bg-black/86"
       onClick={onClose}
     >
       <div

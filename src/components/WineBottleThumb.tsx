@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Wine as WineIcon } from 'lucide-react';
 import type { Wine } from '../types/cellar';
 import { getWinePhotoUrl } from '../utils/winePhoto';
@@ -13,7 +13,7 @@ interface WineBottleThumbProps {
   className?: string;
 }
 
-export function WineBottleThumb({
+export const WineBottleThumb = memo(function WineBottleThumb({
   wine,
   size = 'sm',
   className = '',
@@ -55,6 +55,8 @@ export function WineBottleThumb({
         src={src}
         alt={`Bouteille ${wine.nom}`}
         referrerPolicy="no-referrer"
+        loading="lazy"
+        decoding="async"
         onError={() => setFailed(true)}
         className={
           isReal
@@ -64,4 +66,4 @@ export function WineBottleThumb({
       />
     </div>
   );
-}
+});

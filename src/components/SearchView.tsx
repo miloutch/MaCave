@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { memo, useState, useMemo, useEffect } from 'react';
 import {
   Search,
   ChevronRight,
@@ -238,7 +238,7 @@ function BottleGlyph({ className = 'w-3 h-4' }: { className?: string }) {
   );
 }
 
-function PlocWineCard({
+const PlocWineCard = memo(function PlocWineCard({
   wine,
   wSlots,
   slotLabel,
@@ -269,7 +269,7 @@ function PlocWineCard({
 
   return (
     <article
-      className="group relative flex flex-col rounded-[20px] bg-cellar-surface border border-cellar-border hover:border-[#b5893a]/55 dark:hover:border-[#dfb976]/50 overflow-hidden shadow-sm dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)] hover:shadow-md dark:hover:shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition-all duration-200 hover:-translate-y-0.5"
+      className="group relative flex flex-col rounded-[20px] bg-cellar-surface border border-cellar-border hover:border-[#b5893a]/55 dark:hover:border-[#dfb976]/50 overflow-hidden shadow-sm dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)] hover:shadow-md dark:hover:shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5"
     >
       {/* Signature PLOC color-coded top border strip */}
       <div
@@ -363,6 +363,7 @@ function PlocWineCard({
                 alt={`Bouteille ${wine.nom}`}
                 referrerPolicy="no-referrer"
                 loading="lazy"
+                decoding="async"
                 onError={() => setImgFailed(true)}
                 className={
                   isReal
@@ -407,9 +408,9 @@ function PlocWineCard({
       </div>
     </article>
   );
-}
+});
 
-export function SearchView({
+export const SearchView = memo(function SearchView({
   wines,
   slots,
   zones,
@@ -1671,4 +1672,4 @@ export function SearchView({
       )}
     </div>
   );
-}
+});

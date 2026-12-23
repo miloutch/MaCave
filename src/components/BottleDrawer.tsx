@@ -105,7 +105,7 @@ export function BottleDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end md:items-stretch md:justify-end bg-black/55 dark:bg-black/75 backdrop-blur-[3px]"
+      className="fixed inset-0 z-40 flex items-end md:items-stretch md:justify-end bg-black/62 dark:bg-black/80"
       onClick={onClose}
     >
       <div
@@ -116,7 +116,7 @@ export function BottleDrawer({
         className="w-full md:w-[460px] max-h-[96dvh] md:max-h-full md:h-full bg-cellar-surface border-t md:border-t-0 md:border-l border-cellar-border rounded-t-3xl md:rounded-none shadow-2xl overflow-y-auto overscroll-contain flex flex-col"
       >
         {/* Slim sticky header bar (only grab handle + metadata + close button) */}
-        <div className="sticky top-0 z-10 bg-cellar-elevated/95 backdrop-blur-md border-b border-cellar-border-soft px-5 sm:px-6">
+        <div className="sticky top-0 z-10 bg-cellar-elevated border-b border-cellar-border-soft px-5 sm:px-6">
           <div className="md:hidden pt-2.5 pb-1 flex justify-center">
             <div className="w-10 h-1 bg-cellar-border rounded-full" />
           </div>

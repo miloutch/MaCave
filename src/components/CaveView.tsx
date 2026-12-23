@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { memo, useState, useMemo, useEffect, useRef, type RefObject } from 'react';
 import {
   Plus,
   Settings2,
@@ -50,7 +50,186 @@ const MATURITY_PREVIEW_PRIORITY: Record<string, number> = {
   unknown: 4,
 };
 
-export function CaveView({
+interface CaveRackGridProps {
+  activeZone: CellarZone;
+  zoneSlotsMap: Map<string, CellarSlot>;
+  winesById: Map<string, Wine>;
+  highlightedWineId: string | null;
+  firstHighlightedSlot: CellarSlot | null;
+  isSpotlightActive: boolean;
+  isRelocatingMode: boolean;
+  movingSlot: CellarSlot | null;
+  firstHighlightedRef: RefObject<HTMLButtonElement | null>;
+  onClickOccupiedSlot: (slot: CellarSlot) => void;
+  onClickEmptySlot: (zoneName: string, ligne: number, colonne: number) => void;
+  onHoverSlot: (slot: CellarSlot) => void;
+}
+
+const PAST_MATURITY_RING_STYLE = {
+  boxShadow: '0 0 0 1.5px rgba(224, 98, 118, 0.92)',
+} as const;
+
+const CaveRackGrid = memo(function CaveRackGrid({
+  activeZone,
+  zoneSlotsMap,
+  winesById,
+  highlightedWineId,
+  firstHighlightedSlot,
+  isSpotlightActive,
+  isRelocatingMode,
+  movingSlot,
+  firstHighlightedRef,
+  onClickOccupiedSlot,
+  onClickEmptySlot,
+  onHoverSlot,
+}: CaveRackGridProps) {
+  return (
+    <div className="rack-cabinet rounded-2xl p-2.5 sm:px-6 sm:py-5 overflow-x-auto">
+      <div aria-hidden="true" className="rack-led-bar h-[2.5px] w-full mb-3.5 rounded-full" />
+      <div
+        className="grid gap-x-1.5 sm:gap-x-2 gap-y-1 mx-auto w-fit min-w-max"
+        style={{
+          gridTemplateColumns: `18px repeat(${activeZone.colonnes}, clamp(42px, 11.2vw, 58px))`,
+        }}
+        data-testid="cellar-rack"
+      >
+        <div />
+        {Array.from({ length: activeZone.colonnes }, (_, ci) => (
+          <div
+            key={`rc-${ci + 1}`}
+            className="text-center text-[10px] font-mono tabular-nums text-[#a69a8a] pb-0.5"
+          >
+            C{ci + 1}
+          </div>
+        ))}
+
+        {Array.from({ length: activeZone.lignes }, (_, ri) => {
+          const ligne = ri + 1;
+          return (
+            <div key={`rrow-${ligne}`} className="contents">
+              <div className="flex items-center justify-center text-[10px] font-mono tabular-nums text-[#a69a8a]">
+                L{ligne}
+              </div>
+              {Array.from({ length: activeZone.colonnes }, (_, ci) => {
+                const colonne = ci + 1;
+                const slot = zoneSlotsMap.get(`${ligne}:${colonne}`);
+                const wine = slot ? winesById.get(slot.idVin) : undefined;
+
+                if (slot && wine) {
+                  const maturity = getMaturityStatus(wine.apogee);
+                  const fmtBadge = getBottleFormatBadge(wine.formatBouteille);
+                  const isHighlighted = highlightedWineId === wine.idVin;
+                  const isFirstHighlighted =
+                    isHighlighted &&
+                    firstHighlightedSlot?.ligne === slot.ligne &&
+                    firstHighlightedSlot?.colonne === slot.colonne;
+                  const isDimmed = isSpotlightActive && !isHighlighted;
+                  const isBeingMoved =
+                    movingSlot?.zoneName === slot.zoneName &&
+                    movingSlot.ligne === slot.ligne &&
+                    movingSlot.colonne === slot.colonne;
+
+                  return (
+                    <div
+                      key={`${ligne}:${colonne}`}
+                      className="rack-cubby h-[50px] sm:h-[60px] flex items-center justify-center relative"
+                    >
+                      <span aria-hidden="true" className="rack-cubby-cavity" />
+                      <button
+                        ref={isFirstHighlighted ? firstHighlightedRef : undefined}
+                        type="button"
+                        onClick={() => onClickOccupiedSlot(slot)}
+                        onMouseEnter={() => onHoverSlot(slot)}
+                        onFocus={() => onHoverSlot(slot)}
+                        aria-label={`${wine.nom} ${wine.millesime ?? ''}${
+                          fmtBadge ? ` (${fmtBadge.label})` : ''
+                        } (${wine.couleur}), ${activeZone.nom} L${ligne} C${colonne}${
+                          maturity !== 'unknown' ? `, ${MATURITY_LABELS[maturity]}` : ''
+                        }`}
+                        className={`bottle-end relative z-10 w-[41px] h-[41px] sm:w-[50px] sm:h-[50px] rounded-full flex items-center justify-center cursor-pointer ${
+                          isHighlighted ? 'slot-highlighted scale-110 ring-2 ring-[#e3c994] z-20' : ''
+                        } ${isDimmed ? 'opacity-25 scale-[0.9]' : ''} ${
+                          isBeingMoved ? 'opacity-40 scale-95' : ''
+                        }`}
+                        style={
+                          isHighlighted
+                            ? undefined
+                            : maturity === 'past'
+                              ? PAST_MATURITY_RING_STYLE
+                              : undefined
+                        }
+                      >
+                        <RackBottleVisual
+                          color={wine.couleur}
+                          millesime={wine.millesime}
+                          dimmed={isDimmed}
+                        />
+
+                        {maturity === 'past' ? (
+                          <span
+                            aria-hidden="true"
+                            title="Passé son apogée"
+                            className="absolute -top-0.5 -right-0.5 z-20 w-3.5 h-3.5 rounded-full bg-[#c93b52] border border-[#0e0b09] text-[#fff] text-[9px] font-bold flex items-center justify-center leading-none"
+                          >
+                            !
+                          </span>
+                        ) : (maturity === 'to_drink' || maturity === 'peak') && (
+                          <span
+                            aria-hidden="true"
+                            className={`absolute -top-0.5 -right-0.5 z-20 w-2.5 h-2.5 rounded-full border border-[#101318] ${
+                              maturity === 'to_drink' ? 'bg-[#f0b260]' : 'bg-[#dfb976]'
+                            }`}
+                          />
+                        )}
+
+                        {fmtBadge && (
+                          <span
+                            aria-hidden="true"
+                            title={fmtBadge.label}
+                            className="absolute -bottom-0.5 -left-0.5 z-20 min-w-[14px] h-[14px] px-0.5 rounded bg-[#14171d] border border-[#dfb976]/80 text-[#f5f6f8] font-mono text-[8px] font-semibold flex items-center justify-center leading-none"
+                          >
+                            {fmtBadge.short}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
+                  <button
+                    key={`${ligne}:${colonne}`}
+                    type="button"
+                    onClick={() => onClickEmptySlot(activeZone.nom, ligne, colonne)}
+                    aria-label={`Emplacement vide ${activeZone.nom} L${ligne} C${colonne}${
+                      isRelocatingMode ? ' — déposer ici' : ' — ajouter un vin'
+                    }`}
+                    className={`group h-[50px] sm:h-[60px] flex items-center justify-center cursor-pointer ${
+                      isRelocatingMode ? 'rack-cubby-active' : 'rack-cubby rack-cubby-empty'
+                    }`}
+                  >
+                    <span aria-hidden="true" className="rack-cubby-cavity" />
+                    <Plus
+                      className={`relative z-10 w-3.5 h-3.5 transition-opacity ${
+                        isRelocatingMode
+                          ? 'text-[#dfb976] opacity-95'
+                          : 'text-[#a69a8a] opacity-0 group-hover:opacity-95'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                );
+              })}
+              <div aria-hidden="true" className="rack-shelf-ledge col-start-2 -col-end-1" />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+});
+
+export const CaveView = memo(function CaveView({
   zones,
   slots,
   winesById,
@@ -448,152 +627,21 @@ export function CaveView({
           /* ===== MODE RACK À BOUTEILLES COMPACT ===== */
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,max-content)_minmax(320px,380px)] lg:justify-center gap-6 lg:gap-8 items-start">
             <div className="space-y-3.5 min-w-0">
-              {/* Proposition #3 — Architectural 3D smoked-oak & anodized metal cellar showcase */}
-              <div className="rack-cabinet rounded-2xl p-2.5 sm:px-6 sm:py-5 overflow-x-auto">
-                <div aria-hidden="true" className="rack-led-bar h-[2.5px] w-full mb-3.5 rounded-full" />
-                <div
-                  className="grid gap-x-1.5 sm:gap-x-2 gap-y-1 mx-auto w-fit min-w-max"
-                  style={{
-                    gridTemplateColumns: `18px repeat(${activeZone.colonnes}, clamp(42px, 11.2vw, 58px))`,
-                  }}
-                  data-testid="cellar-rack"
-                >
-                  {/* Column index header (stays crisp on dark smoked oak in both themes) */}
-                  <div />
-                  {Array.from({ length: activeZone.colonnes }, (_, ci) => (
-                    <div
-                      key={`rc-${ci + 1}`}
-                      className="text-center text-[10px] font-mono tabular-nums text-[#a69a8a] pb-0.5"
-                    >
-                      C{ci + 1}
-                    </div>
-                  ))}
-
-                  {/* 3D recessed cubby tiers & continuous horizontal cellar shelves */}
-                  {Array.from({ length: activeZone.lignes }, (_, ri) => {
-                    const ligne = ri + 1;
-                    return (
-                      <div key={`rrow-${ligne}`} className="contents">
-                        <div className="flex items-center justify-center text-[10px] font-mono tabular-nums text-[#a69a8a]">
-                          L{ligne}
-                        </div>
-                        {Array.from({ length: activeZone.colonnes }, (_, ci) => {
-                          const colonne = ci + 1;
-                          const slot = zoneSlotsMap.get(`${ligne}:${colonne}`);
-                          const wine = slot ? winesById.get(slot.idVin) : undefined;
-
-                          if (slot && wine) {
-                            const maturity = getMaturityStatus(wine.apogee);
-                            const fmtBadge = getBottleFormatBadge(wine.formatBouteille);
-                            const isHighlighted = highlightedWineId === wine.idVin;
-                            const isFirstHighlighted =
-                              isHighlighted &&
-                              highlightedSlotsInActiveZone[0]?.ligne === slot.ligne &&
-                              highlightedSlotsInActiveZone[0]?.colonne === slot.colonne;
-                            const isDimmed = isSpotlightActive && !isHighlighted;
-                            const isBeingMoved =
-                              movingSlot?.zoneName === slot.zoneName &&
-                              movingSlot.ligne === slot.ligne &&
-                              movingSlot.colonne === slot.colonne;
-
-                            return (
-                              <div
-                                key={`${ligne}:${colonne}`}
-                                className="rack-cubby h-[50px] sm:h-[60px] flex items-center justify-center relative"
-                              >
-                                <span aria-hidden="true" className="rack-cubby-cavity" />
-                                <button
-                                  ref={isFirstHighlighted ? firstHighlightedRef : undefined}
-                                  type="button"
-                                  onClick={() => onClickOccupiedSlot(slot)}
-                                  onMouseEnter={() => setHoveredSlot(slot)}
-                                  onFocus={() => setHoveredSlot(slot)}
-                                  aria-label={`${wine.nom} ${wine.millesime ?? ''}${
-                                    fmtBadge ? ` (${fmtBadge.label})` : ''
-                                  } (${wine.couleur}), ${activeZone.nom} L${ligne} C${colonne}${
-                                    maturity !== 'unknown' ? `, ${MATURITY_LABELS[maturity]}` : ''
-                                  }`}
-                                  className={`bottle-end relative z-10 w-[41px] h-[41px] sm:w-[50px] sm:h-[50px] rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
-                                    isHighlighted ? 'slot-highlighted scale-110 ring-2 ring-[#e3c994] z-20' : ''
-                                  } ${isDimmed ? 'opacity-25 scale-[0.9] saturate-50' : ''} ${
-                                    isBeingMoved ? 'opacity-40 scale-95' : ''
-                                  }`}
-                                  style={
-                                    isHighlighted
-                                      ? undefined
-                                      : maturity === 'past'
-                                        ? { boxShadow: '0 0 0 1.5px rgba(224, 98, 118, 0.92)' }
-                                        : undefined
-                                  }
-                                >
-                                  <RackBottleVisual
-                                    color={wine.couleur}
-                                    millesime={wine.millesime}
-                                    dimmed={isDimmed}
-                                  />
-
-                                  {maturity === 'past' ? (
-                                    <span
-                                      aria-hidden="true"
-                                      title="Passé son apogée"
-                                      className="absolute -top-0.5 -right-0.5 z-20 w-3.5 h-3.5 rounded-full bg-[#c93b52] border border-[#0e0b09] text-[#fff] text-[9px] font-bold flex items-center justify-center leading-none shadow-sm"
-                                    >
-                                      !
-                                    </span>
-                                  ) : (maturity === 'to_drink' || maturity === 'peak') && (
-                                    <span
-                                      aria-hidden="true"
-                                      className={`absolute -top-0.5 -right-0.5 z-20 w-2.5 h-2.5 rounded-full border border-[#101318] shadow-xs ${
-                                        maturity === 'to_drink' ? 'bg-[#f0b260]' : 'bg-[#dfb976]'
-                                      }`}
-                                    />
-                                  )}
-
-                                  {fmtBadge && (
-                                    <span
-                                      aria-hidden="true"
-                                      title={fmtBadge.label}
-                                      className="absolute -bottom-0.5 -left-0.5 z-20 min-w-[14px] h-[14px] px-0.5 rounded bg-[#14171d] border border-[#dfb976]/80 text-[#f5f6f8] font-mono text-[8px] font-semibold flex items-center justify-center leading-none shadow-sm"
-                                    >
-                                      {fmtBadge.short}
-                                    </span>
-                                  )}
-                                </button>
-                              </div>
-                            );
-                          }
-
-                          return (
-                            <button
-                              key={`${ligne}:${colonne}`}
-                              type="button"
-                              onClick={() => onClickEmptySlot(activeZone.nom, ligne, colonne)}
-                              aria-label={`Emplacement vide ${activeZone.nom} L${ligne} C${colonne}${
-                                isRelocatingMode ? ' — déposer ici' : ' — ajouter un vin'
-                              }`}
-                              className={`group h-[50px] sm:h-[60px] flex items-center justify-center transition-all cursor-pointer ${
-                                isRelocatingMode ? 'rack-cubby-active' : 'rack-cubby hover:brightness-125'
-                              }`}
-                            >
-                              <span aria-hidden="true" className="rack-cubby-cavity" />
-                              <Plus
-                                className={`relative z-10 w-3.5 h-3.5 transition-opacity ${
-                                  isRelocatingMode
-                                    ? 'text-[#dfb976] opacity-95'
-                                    : 'text-[#a69a8a] opacity-0 group-hover:opacity-95'
-                                }`}
-                                aria-hidden="true"
-                              />
-                            </button>
-                          );
-                        })}
-                        {/* Continuous 3D cellar shelf rail supporting this tier (columns C1..CN) */}
-                        <div aria-hidden="true" className="rack-shelf-ledge col-start-2 -col-end-1" />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              {/* Proposition #3 — Memoized 3D smoked-oak cellar showcase (hovering never re-renders cubbies) */}
+              <CaveRackGrid
+                activeZone={activeZone}
+                zoneSlotsMap={zoneSlotsMap}
+                winesById={winesById}
+                highlightedWineId={highlightedWineId}
+                firstHighlightedSlot={highlightedSlotsInActiveZone[0] ?? null}
+                isSpotlightActive={isSpotlightActive}
+                isRelocatingMode={isRelocatingMode}
+                movingSlot={movingSlot}
+                firstHighlightedRef={firstHighlightedRef}
+                onClickOccupiedSlot={onClickOccupiedSlot}
+                onClickEmptySlot={onClickEmptySlot}
+                onHoverSlot={setHoveredSlot}
+              />
 
               {/* Compact legend directly under the anodized rack */}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-cellar-muted px-1">
@@ -910,4 +958,4 @@ export function CaveView({
       )}
     </div>
   );
-}
+});

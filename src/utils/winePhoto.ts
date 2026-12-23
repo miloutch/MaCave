@@ -133,6 +133,8 @@ function stripAccents(s: string): string {
     .toLowerCase();
 }
 
+const studioPhotoCache = new Map<string, string>();
+
 /**
  * Resolve the wine's display photo: user custom upload first,
  * otherwise matching studio-lit silhouette photograph inferred from color and metadata.
@@ -144,45 +146,48 @@ export function getWinePhotoUrl(
     return wine.photoUrl;
   }
 
+  const cacheKey = `${wine.couleur}|${wine.nom || ''}|${wine.region || ''}|${wine.appellation || ''}|${wine.cepages || ''}`;
+  const cached = studioPhotoCache.get(cacheKey);
+  if (cached) return cached;
+
   const text = stripAccents(`${wine.nom || ''} ${wine.region || ''} ${wine.appellation || ''} ${wine.cepages || ''}`);
+  let resolved: string = STUDIO_BOTTLE_IMAGES.redBurgundy;
 
   if (wine.couleur === 'Effervescent' || CHAMPAGNE_KEYWORDS.some((kw) => text.includes(stripAccents(kw)))) {
-    return STUDIO_BOTTLE_IMAGES.champagne;
-  }
-  if (wine.couleur === 'Liquoreux' || SWEET_KEYWORDS.some((kw) => text.includes(stripAccents(kw)))) {
-    return STUDIO_BOTTLE_IMAGES.sauternes;
-  }
-  if (wine.couleur === 'Rosé' || (text.includes('rose') && ROSE_KEYWORDS.some((kw) => text.includes(stripAccents(kw))))) {
-    return STUDIO_BOTTLE_IMAGES.rose;
-  }
-  if (wine.couleur === 'Blanc') {
-    return STUDIO_BOTTLE_IMAGES.white;
-  }
-  const isExplicitRedGrapeOrStyle =
-    text.includes('cabernet') ||
-    text.includes('merlot') ||
-    text.includes('pinot noir') ||
-    text.includes('syrah') ||
-    text.includes('grenache') ||
-    text.includes('mourvedre') ||
-    text.includes('gamay') ||
-    text.includes('malbec') ||
-    text.includes('tannat') ||
-    text.includes('nebbiolo') ||
-    text.includes('sangiovese') ||
-    text.includes('tempranillo') ||
-    text.includes('rouge');
-
-  if (wine.couleur === 'Rouge') {
+    resolved = STUDIO_BOTTLE_IMAGES.champagne;
+  } else if (wine.couleur === 'Liquoreux' || SWEET_KEYWORDS.some((kw) => text.includes(stripAccents(kw)))) {
+    resolved = STUDIO_BOTTLE_IMAGES.sauternes;
+  } else if (wine.couleur === 'Rosé' || (text.includes('rose') && ROSE_KEYWORDS.some((kw) => text.includes(stripAccents(kw))))) {
+    resolved = STUDIO_BOTTLE_IMAGES.rose;
+  } else if (wine.couleur === 'Blanc') {
+    resolved = STUDIO_BOTTLE_IMAGES.white;
+  } else if (wine.couleur === 'Rouge') {
+    const isExplicitRedGrapeOrStyle =
+      text.includes('cabernet') ||
+      text.includes('merlot') ||
+      text.includes('pinot noir') ||
+      text.includes('syrah') ||
+      text.includes('grenache') ||
+      text.includes('mourvedre') ||
+      text.includes('gamay') ||
+      text.includes('malbec') ||
+      text.includes('tannat') ||
+      text.includes('nebbiolo') ||
+      text.includes('sangiovese') ||
+      text.includes('tempranillo') ||
+      text.includes('rouge');
     // Only fall back to white if CSV defaulted to Rouge and wine has clear white cues with no red cues
     if (!isExplicitRedGrapeOrStyle && WHITE_KEYWORDS.some((kw) => text.includes(stripAccents(kw)))) {
-      return STUDIO_BOTTLE_IMAGES.white;
+      resolved = STUDIO_BOTTLE_IMAGES.white;
+    } else {
+      const isBordeaux = BORDEAUX_KEYWORDS.some((kw) => text.includes(stripAccents(kw)));
+      resolved = isBordeaux ? STUDIO_BOTTLE_IMAGES.redBordeaux : STUDIO_BOTTLE_IMAGES.redBurgundy;
     }
-    const isBordeaux = BORDEAUX_KEYWORDS.some((kw) => text.includes(stripAccents(kw)));
-    return isBordeaux ? STUDIO_BOTTLE_IMAGES.redBordeaux : STUDIO_BOTTLE_IMAGES.redBurgundy;
   }
 
-  return STUDIO_BOTTLE_IMAGES.redBurgundy;
+  if (studioPhotoCache.size > 1000) studioPhotoCache.clear();
+  studioPhotoCache.set(cacheKey, resolved);
+  return resolved;
 }
 
 export interface RackCapsuleStyle {

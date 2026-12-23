@@ -921,6 +921,36 @@ app.post('/api/gemini/voice-parse', async (req, res) => {
   }
 });
 
+function mountStaticDist(distDir: string) {
+  app.use(
+    '/assets',
+    express.static(path.join(distDir, 'assets'), {
+      maxAge: '365d',
+      immutable: true,
+    })
+  );
+  app.use(
+    '/src/assets',
+    express.static(path.join(distDir, 'src/assets'), {
+      maxAge: '30d',
+    })
+  );
+  app.use(
+    express.static(distDir, {
+      maxAge: '1h',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    })
+  );
+  app.get('*', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+}
+
 async function startServer() {
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
@@ -932,10 +962,7 @@ async function startServer() {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distDir, 'index.html'));
-      });
+      mountStaticDist(distDir);
     }
   }
 
@@ -952,10 +979,7 @@ if (!process.env.VERCEL) {
 } else {
   const distDir = path.resolve(__dirname, 'dist');
   if (fs.existsSync(distDir)) {
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    mountStaticDist(distDir);
   }
 }
 

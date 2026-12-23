@@ -25,12 +25,12 @@ export function ToastHost({ toasts, onDismiss }: ToastHostProps) {
         <div
           key={toast.id}
           role="status"
-          className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border text-sm shadow-xl backdrop-blur-md transition-all ${
+          className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border text-sm shadow-lg transition-opacity ${
             toast.kind === 'error'
-              ? 'bg-rose-50/95 dark:bg-[#2a1518]/95 border-rose-300 dark:border-[#8a3242] text-rose-900 dark:text-[#f7dde1]'
+              ? 'bg-rose-50 dark:bg-[#2a1518] border-rose-300 dark:border-[#8a3242] text-rose-900 dark:text-[#f7dde1]'
               : toast.kind === 'info'
-                ? 'bg-cellar-surface/95 border-cellar-border text-cellar-text'
-                : 'bg-cellar-surface/95 border-cellar-gold/60 text-cellar-text'
+                ? 'bg-cellar-surface border-cellar-border text-cellar-text'
+                : 'bg-cellar-surface border-cellar-gold/60 text-cellar-text'
           }`}
         >
           {toast.kind === 'error' ? (

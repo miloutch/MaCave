@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import {
   LayoutGrid,
   List,
@@ -54,16 +54,35 @@ import {
 } from './utils/cellarActions';
 import { CaveView, type CaveViewMode } from './components/CaveView';
 import { SearchView } from './components/SearchView';
-import { SommelierView } from './components/SommelierView';
-import { StatsView } from './components/StatsView';
-import { ToolsView } from './components/ToolsView';
 import { BottleDrawer } from './components/BottleDrawer';
-import { WineFormModal } from './components/WineFormModal';
-import { VoiceAddModal } from './components/VoiceAddModal';
-import { ConsumeConfirmModal } from './components/ConsumeConfirmModal';
-import { RealPhotoPickerModal } from './components/RealPhotoPickerModal';
-import { ZoneModal } from './components/ZoneModal';
 import { ToastHost, type ToastItem, type ToastKind } from './components/ToastHost';
+
+const SommelierView = lazy(() =>
+  import('./components/SommelierView').then((m) => ({ default: m.SommelierView }))
+);
+const StatsView = lazy(() =>
+  import('./components/StatsView').then((m) => ({ default: m.StatsView }))
+);
+const ToolsView = lazy(() =>
+  import('./components/ToolsView').then((m) => ({ default: m.ToolsView }))
+);
+const WineFormModal = lazy(() =>
+  import('./components/WineFormModal').then((m) => ({ default: m.WineFormModal }))
+);
+const VoiceAddModal = lazy(() =>
+  import('./components/VoiceAddModal').then((m) => ({ default: m.VoiceAddModal }))
+);
+const ConsumeConfirmModal = lazy(() =>
+  import('./components/ConsumeConfirmModal').then((m) => ({ default: m.ConsumeConfirmModal }))
+);
+const RealPhotoPickerModal = lazy(() =>
+  import('./components/RealPhotoPickerModal').then((m) => ({ default: m.RealPhotoPickerModal }))
+);
+const ZoneModal = lazy(() =>
+  import('./components/ZoneModal').then((m) => ({ default: m.ZoneModal }))
+);
+
+const CSV_BACKFILL_FLAG = 'gusdark_csv_bf_v1';
 
 type ThemeMode = 'light' | 'dark';
 
@@ -208,46 +227,66 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Load persisted data from IndexedDB / localStorage on boot (auto-repairing encoding)
+  // Load persisted data immediately on boot; run optional CSV purchase-price backfill once in background
   useEffect(() => {
     let active = true;
     const hydrate = async () => {
       const stored = await loadCellarData();
       if (!active) return;
       if (stored) {
-        let { data: cleaned, fixedCount } = repairCellarEncoding(stored);
-        let shouldPersist = fixedCount > 0;
+        const { data: cleaned, fixedCount } = repairCellarEncoding(stored);
+        setCellar(cleaned);
+        if (cleaned.zones[0]) setActiveZoneName(cleaned.zones[0].nom);
+        setHydrated(true);
+        if (fixedCount > 0) {
+          saveCellarData(cleaned);
+        }
+
+        let alreadyBackfilled = false;
         try {
-          const res = await fetch(REFERENCE_VINS_CSV_URL);
-          if (res.ok) {
-            const buf = await res.arrayBuffer();
-            const { text } = decodeCsvBytes(buf);
-            const bf = backfillCellarFromVinsCsv(cleaned, text, {
-              mapEstimationToPurchasePrice: true,
-              onlyPurchasePrice: true,
-            });
-            if (bf.purchasePricesFilled > 0) {
-              cleaned = bf.data;
-              shouldPersist = true;
-              if (active) {
+          alreadyBackfilled = localStorage.getItem(CSV_BACKFILL_FLAG) === '1';
+        } catch {
+          alreadyBackfilled = false;
+        }
+        if (!alreadyBackfilled) {
+          const runBgBackfill = async () => {
+            try {
+              const res = await fetch(REFERENCE_VINS_CSV_URL);
+              if (!active || !res.ok) return;
+              const buf = await res.arrayBuffer();
+              if (!active) return;
+              const { text } = decodeCsvBytes(buf);
+              const bf = backfillCellarFromVinsCsv(cleaned, text, {
+                mapEstimationToPurchasePrice: true,
+                onlyPurchasePrice: true,
+              });
+              try {
+                localStorage.setItem(CSV_BACKFILL_FLAG, '1');
+              } catch {
+                // ignore
+              }
+              if (bf.purchasePricesFilled > 0 && active) {
+                setCellar((prev) => {
+                  const merged = backfillCellarFromVinsCsv(prev, text, {
+                    mapEstimationToPurchasePrice: true,
+                    onlyPurchasePrice: true,
+                  });
+                  return merged.purchasePricesFilled > 0 ? merged.data : prev;
+                });
                 notify(
                   `${bf.purchasePricesFilled} prix d’achat récupéré${bf.purchasePricesFilled > 1 ? 's' : ''} depuis votre fichier CSV.`,
                   'info'
                 );
               }
+            } catch {
+              // Ignore if reference CSV is unavailable offline
             }
-          }
-        } catch {
-          // Ignore if reference CSV is unavailable offline
+          };
+          window.setTimeout(runBgBackfill, 250);
         }
-        if (!active) return;
-        setCellar(cleaned);
-        if (cleaned.zones[0]) setActiveZoneName(cleaned.zones[0].nom);
-        if (shouldPersist) {
-          saveCellarData(cleaned);
-        }
+      } else {
+        setHydrated(true);
       }
-      setHydrated(true);
     };
     hydrate();
     return () => {
@@ -255,11 +294,59 @@ export default function App() {
     };
   }, [notify]);
 
-  // Persist changes whenever cellar updates after hydration
+  // Persist changes whenever cellar updates after hydration (debounced + flush on hide/close)
+  const latestCellarRef = useRef(cellar);
+  latestCellarRef.current = cellar;
+  const dirtySaveRef = useRef(false);
+
   useEffect(() => {
     if (!hydrated) return;
-    saveCellarData(cellar);
+    dirtySaveRef.current = true;
+    const timer = window.setTimeout(() => {
+      dirtySaveRef.current = false;
+      saveCellarData(latestCellarRef.current);
+    }, 400);
+    return () => window.clearTimeout(timer);
   }, [cellar, hydrated]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (dirtySaveRef.current) {
+        dirtySaveRef.current = false;
+        saveCellarData(latestCellarRef.current);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  const handleOpenNewZone = useCallback(() => {
+    setEditingZone(null);
+    setZoneModalOpen(true);
+  }, []);
+  const handleOpenEditZone = useCallback((z: CellarZone) => {
+    setEditingZone(z);
+    setZoneModalOpen(true);
+  }, []);
+  const handleCancelMove = useCallback(() => setMovingSlot(null), []);
+  const handleStartPlaceUnplaced = useCallback((id: string) => {
+    setMovingSlot(null);
+    setPlacingUnplacedId(id);
+  }, []);
+  const handleCancelPlaceUnplaced = useCallback(() => setPlacingUnplacedId(null), []);
+  const handleClearHighlight = useCallback(() => setHighlightedWineId(null), []);
+  const handleClearFilterPreset = useCallback(() => setWineFilterPreset(null), []);
+  const handleSelectWineFromSearch = useCallback((wine: Wine, firstSlot?: CellarSlot) => {
+    setSelectedWineId(wine.idVin);
+    setSelectedSlot(firstSlot ?? null);
+  }, []);
 
   // Keep activeZoneName valid when zones change
   useEffect(() => {
@@ -1144,7 +1231,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-cellar-bg text-cellar-text flex flex-col">
       {/* Top Bar Contract: [Brand] — [5 single-line nav links] — [Actions] */}
-      <header className="sticky top-0 z-30 h-14 md:h-16 bg-cellar-bg/92 backdrop-blur-md border-b border-cellar-border-soft">
+      <header className="sticky top-0 z-30 h-14 md:h-16 bg-cellar-bg border-b border-cellar-border-soft">
         <div className="max-w-7xl mx-auto h-full px-4 md:px-8 flex items-center justify-between gap-4 md:gap-8">
           {/* Zone 1: Single wordmark */}
           <button
@@ -1236,24 +1323,15 @@ export default function App() {
             movingSlot={movingSlot}
             placingUnplacedId={placingUnplacedId}
             onChangeViewMode={handleChangeViewMode}
-            onSelectZone={(name) => setActiveZoneName(name)}
-            onOpenNewZone={() => {
-              setEditingZone(null);
-              setZoneModalOpen(true);
-            }}
-            onOpenEditZone={(z) => {
-              setEditingZone(z);
-              setZoneModalOpen(true);
-            }}
+            onSelectZone={setActiveZoneName}
+            onOpenNewZone={handleOpenNewZone}
+            onOpenEditZone={handleOpenEditZone}
             onClickOccupiedSlot={handleClickOccupiedSlot}
             onClickEmptySlot={handleClickEmptySlot}
-            onCancelMove={() => setMovingSlot(null)}
-            onStartPlaceUnplaced={(id) => {
-              setMovingSlot(null);
-              setPlacingUnplacedId(id);
-            }}
-            onCancelPlaceUnplaced={() => setPlacingUnplacedId(null)}
-            onClearHighlight={() => setHighlightedWineId(null)}
+            onCancelMove={handleCancelMove}
+            onStartPlaceUnplaced={handleStartPlaceUnplaced}
+            onCancelPlaceUnplaced={handleCancelPlaceUnplaced}
+            onClearHighlight={handleClearHighlight}
           />
         )}
 
@@ -1264,89 +1342,92 @@ export default function App() {
             zones={cellar.zones}
             unplaced={cellar.unplaced}
             filterPreset={wineFilterPreset}
-            onClearFilterPreset={() => setWineFilterPreset(null)}
-            onSelectWine={(wine, firstSlot) => {
-              setSelectedWineId(wine.idVin);
-              setSelectedSlot(firstSlot ?? null);
-            }}
+            onClearFilterPreset={handleClearFilterPreset}
+            onSelectWine={handleSelectWineFromSearch}
             onLocateOnPlan={handleLocateOnPlan}
             onConsumeOne={handleConsumeOne}
             onRegisterBackHandler={handleRegisterSearchBack}
           />
         </div>
 
-        {activeTab === 'sommelier' && (
-          <SommelierView
-            cellar={cellar}
-            winesById={winesById}
-            onLocateWine={handleLocateOnPlan}
-            onConsumeWine={(wine) => handleConsumeOne(wine)}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="py-16 text-center text-xs text-cellar-muted">Chargement…</div>
+          }
+        >
+          {activeTab === 'sommelier' && (
+            <SommelierView
+              cellar={cellar}
+              winesById={winesById}
+              onLocateWine={handleLocateOnPlan}
+              onConsumeWine={(wine) => handleConsumeOne(wine)}
+            />
+          )}
 
-        {activeTab === 'stats' && (
-          <StatsView
-            cellar={cellar}
-            onOpenZoneRack={(zoneName) => {
-              setActiveZoneName(zoneName);
-              handleChangeViewMode('rack');
-              navigateToTab('cave');
-            }}
-            onFilterByZoneColor={(zoneName, color) => {
-              setWineFilterPreset({ zone: zoneName, color: color ?? '', nonce: Date.now() });
-              navigateToTab('recherche');
-            }}
-            onFilterByColor={(color: WineColor) => {
-              setWineFilterPreset({ color, nonce: Date.now() });
-              navigateToTab('recherche');
-            }}
-            onFilterByMaturity={(maturity: MaturityStatus) => {
-              setWineFilterPreset({ maturity, nonce: Date.now() });
-              navigateToTab('recherche');
-            }}
-            onSelectWine={(wine) => {
-              setSelectedWineId(wine.idVin);
-              setSelectedSlot(cellar.slots.find((s) => s.idVin === wine.idVin) ?? null);
-            }}
-            onRestoreConsumed={handleRestoreConsumed}
-            onUpdateConsumed={handleUpdateConsumed}
-            priceBatchRunning={priceBatchRunning}
-            priceBatchProgress={priceBatchProgress}
-            onRunBatchPrices={handleRunBatchPrices}
-            onCancelBatchPrices={handleCancelBatchPrices}
-          />
-        )}
+          {activeTab === 'stats' && (
+            <StatsView
+              cellar={cellar}
+              onOpenZoneRack={(zoneName) => {
+                setActiveZoneName(zoneName);
+                handleChangeViewMode('rack');
+                navigateToTab('cave');
+              }}
+              onFilterByZoneColor={(zoneName, color) => {
+                setWineFilterPreset({ zone: zoneName, color: color ?? '', nonce: Date.now() });
+                navigateToTab('recherche');
+              }}
+              onFilterByColor={(color: WineColor) => {
+                setWineFilterPreset({ color, nonce: Date.now() });
+                navigateToTab('recherche');
+              }}
+              onFilterByMaturity={(maturity: MaturityStatus) => {
+                setWineFilterPreset({ maturity, nonce: Date.now() });
+                navigateToTab('recherche');
+              }}
+              onSelectWine={(wine) => {
+                setSelectedWineId(wine.idVin);
+                setSelectedSlot(cellar.slots.find((s) => s.idVin === wine.idVin) ?? null);
+              }}
+              onRestoreConsumed={handleRestoreConsumed}
+              onUpdateConsumed={handleUpdateConsumed}
+              priceBatchRunning={priceBatchRunning}
+              priceBatchProgress={priceBatchProgress}
+              onRunBatchPrices={handleRunBatchPrices}
+              onCancelBatchPrices={handleCancelBatchPrices}
+            />
+          )}
 
-        {activeTab === 'outils' && (
-          <ToolsView
-            cellar={cellar}
-            incompleteCount={incompleteCount}
-            batchRunning={batchRunning}
-            batchProgress={batchProgress}
-            missingRealPhotosCount={missingRealPhotosCount}
-            photoBatchRunning={photoBatchRunning}
-            photoBatchProgress={photoBatchProgress}
-            onImportResult={handleImportResult}
-            onRestoreJson={handleRestoreJson}
-            onResetDemo={handleResetDemo}
-            onClearAll={handleClearAll}
-            onRunBatchEnrich={handleRunBatchEnrich}
-            onCancelBatchEnrich={handleCancelBatchEnrich}
-            onRunBatchPhotos={handleRunBatchPhotos}
-            onCancelBatchPhotos={handleCancelBatchPhotos}
-            onOpenRealPhotoPicker={(wine) => setPickerWine(wine)}
-            onUpdateWinePhoto={handleUpdateWinePhoto}
-            onRepairEncoding={handleRepairEncoding}
-            onBackfillFromCsv={handleBackfillFromCsv}
-            onNotify={notify}
-          />
-        )}
+          {activeTab === 'outils' && (
+            <ToolsView
+              cellar={cellar}
+              incompleteCount={incompleteCount}
+              batchRunning={batchRunning}
+              batchProgress={batchProgress}
+              missingRealPhotosCount={missingRealPhotosCount}
+              photoBatchRunning={photoBatchRunning}
+              photoBatchProgress={photoBatchProgress}
+              onImportResult={handleImportResult}
+              onRestoreJson={handleRestoreJson}
+              onResetDemo={handleResetDemo}
+              onClearAll={handleClearAll}
+              onRunBatchEnrich={handleRunBatchEnrich}
+              onCancelBatchEnrich={handleCancelBatchEnrich}
+              onRunBatchPhotos={handleRunBatchPhotos}
+              onCancelBatchPhotos={handleCancelBatchPhotos}
+              onOpenRealPhotoPicker={(wine) => setPickerWine(wine)}
+              onUpdateWinePhoto={handleUpdateWinePhoto}
+              onRepairEncoding={handleRepairEncoding}
+              onBackfillFromCsv={handleBackfillFromCsv}
+              onNotify={notify}
+            />
+          )}
+        </Suspense>
       </main>
 
       {/* Mobile Fixed Bottom Navigation (5 tabs, <= 64px height so top+bottom <= 15% of 844px) */}
       <nav
         aria-label="Navigation mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-cellar-bg/95 backdrop-blur-md border-t border-cellar-border-soft pb-safe"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-cellar-bg border-t border-cellar-border-soft pb-safe"
       >
         <div className="grid grid-cols-5 h-16">
           {NAV_ITEMS.map((item) => {
@@ -1394,84 +1475,92 @@ export default function App() {
         refreshingPrice={selectedWine ? refreshingSinglePriceId === selectedWine.idVin : false}
       />
 
-      {/* Add / Edit Wine Modal (with Gemini Enrichment & Unplaced Picker) */}
-      <WineFormModal
-        open={wineModalOpen}
-        initialWine={editingWine}
-        targetSlot={targetEmptySlot}
-        unplacedBottles={cellar.unplaced}
-        winesById={winesById}
-        autoFocusGemini={autoFocusGemini}
-        onClose={() => {
-          setWineModalOpen(false);
-          setEditingWine(null);
-          setTargetEmptySlot(null);
-        }}
-        onSaveWine={handleSaveWine}
-        onPlaceUnplaced={handlePlaceFromModal}
-        onIncrementExisting={handleIncrementExistingWine}
-      />
+      {/* Modals lazy-loaded only when opened to keep initial load and memory lean */}
+      <Suspense fallback={null}>
+        {wineModalOpen && (
+          <WineFormModal
+            open={wineModalOpen}
+            initialWine={editingWine}
+            targetSlot={targetEmptySlot}
+            unplacedBottles={cellar.unplaced}
+            winesById={winesById}
+            autoFocusGemini={autoFocusGemini}
+            onClose={() => {
+              setWineModalOpen(false);
+              setEditingWine(null);
+              setTargetEmptySlot(null);
+            }}
+            onSaveWine={handleSaveWine}
+            onPlaceUnplaced={handlePlaceFromModal}
+            onIncrementExisting={handleIncrementExistingWine}
+          />
+        )}
 
-      {/* Voice Command Modal (Add or Remove via Speech -> Casier Pointer / Confirmation) */}
-      <VoiceAddModal
-        open={voiceModalOpen}
-        zones={cellar.zones}
-        slots={cellar.slots}
-        winesById={winesById}
-        defaultZoneName={activeZoneName}
-        onClose={() => setVoiceModalOpen(false)}
-        onConfirmSave={handleSaveVoiceWine}
-        onRequestConsume={({ wine, quantity, preferredZoneName, transcript }) => {
-          setVoiceModalOpen(false);
-          setPendingConsume({
-            wine,
-            initialCount: quantity,
-            preferredZoneName,
-            voiceCommandTranscript: transcript,
-          });
-        }}
-      />
+        {voiceModalOpen && (
+          <VoiceAddModal
+            open={voiceModalOpen}
+            zones={cellar.zones}
+            slots={cellar.slots}
+            winesById={winesById}
+            defaultZoneName={activeZoneName}
+            onClose={() => setVoiceModalOpen(false)}
+            onConfirmSave={handleSaveVoiceWine}
+            onRequestConsume={({ wine, quantity, preferredZoneName, transcript }) => {
+              setVoiceModalOpen(false);
+              setPendingConsume({
+                wine,
+                initialCount: quantity,
+                preferredZoneName,
+                voiceCommandTranscript: transcript,
+              });
+            }}
+          />
+        )}
 
-      {/* Add / Edit Cellar Zone Modal */}
-      <ZoneModal
-        open={zoneModalOpen}
-        zone={editingZone}
-        canDelete={cellar.zones.length > 1}
-        onClose={() => {
-          setZoneModalOpen(false);
-          setEditingZone(null);
-        }}
-        onSave={handleSaveZone}
-        onDelete={handleDeleteZone}
-      />
+        {zoneModalOpen && (
+          <ZoneModal
+            open={zoneModalOpen}
+            zone={editingZone}
+            canDelete={cellar.zones.length > 1}
+            onClose={() => {
+              setZoneModalOpen(false);
+              setEditingZone(null);
+            }}
+            onSave={handleSaveZone}
+            onDelete={handleDeleteZone}
+          />
+        )}
 
-      {/* Real bottle label photo picker (from BottleDrawer) */}
-      <RealPhotoPickerModal
-        open={Boolean(pickerWine)}
-        wine={pickerWine}
-        onClose={() => setPickerWine(null)}
-        onSelectPhoto={(dataUrl, domain) => {
-          if (pickerWine) {
-            handleUpdateWinePhoto(pickerWine, dataUrl, 'web', domain || undefined);
-          }
-          setPickerWine(null);
-        }}
-      />
+        {pickerWine && (
+          <RealPhotoPickerModal
+            open={Boolean(pickerWine)}
+            wine={pickerWine}
+            onClose={() => setPickerWine(null)}
+            onSelectPhoto={(dataUrl, domain) => {
+              if (pickerWine) {
+                handleUpdateWinePhoto(pickerWine, dataUrl, 'web', domain || undefined);
+              }
+              setPickerWine(null);
+            }}
+          />
+        )}
 
-      {/* Consume Confirmation Modal pointing directly to cellar slot(s) */}
-      <ConsumeConfirmModal
-        open={Boolean(pendingConsume)}
-        wine={livePendingWine}
-        preferredSlot={pendingConsume?.preferredSlot}
-        preferredZoneName={pendingConsume?.preferredZoneName}
-        initialCount={pendingConsume?.initialCount}
-        voiceCommandTranscript={pendingConsume?.voiceCommandTranscript}
-        zones={cellar.zones}
-        slots={cellar.slots}
-        winesById={winesById}
-        onClose={() => setPendingConsume(null)}
-        onConfirm={handleConfirmConsume}
-      />
+        {pendingConsume && (
+          <ConsumeConfirmModal
+            open={Boolean(pendingConsume)}
+            wine={livePendingWine}
+            preferredSlot={pendingConsume?.preferredSlot}
+            preferredZoneName={pendingConsume?.preferredZoneName}
+            initialCount={pendingConsume?.initialCount}
+            voiceCommandTranscript={pendingConsume?.voiceCommandTranscript}
+            zones={cellar.zones}
+            slots={cellar.slots}
+            winesById={winesById}
+            onClose={() => setPendingConsume(null)}
+            onConfirm={handleConfirmConsume}
+          />
+        )}
+      </Suspense>
 
       {/* Toast Notifications */}
       <ToastHost toasts={toasts} onDismiss={dismissToast} />
