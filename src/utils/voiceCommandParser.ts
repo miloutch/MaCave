@@ -18,13 +18,20 @@ const FRENCH_NUMBERS: Record<string, number> = {
   une: 1,
   deux: 2,
   trois: 3,
+  troi: 3,
   quatre: 4,
+  quatr: 4,
+  katr: 4,
   cinq: 5,
   six: 6,
+  cis: 6,
   sept: 7,
   huit: 8,
+  uit: 8,
   neuf: 9,
+  neufs: 9,
   dix: 10,
+  dize: 10,
   onze: 11,
   douze: 12,
   treize: 13,
@@ -36,8 +43,16 @@ const FRENCH_NUMBERS: Record<string, number> = {
   'dix-huit': 18,
   'dix-neuf': 19,
   vingt: 20,
+  'vingt-et-un': 21,
+  'vingt et un': 21,
+  'vingt-deux': 22,
+  'vingt-trois': 23,
   'vingt-quatre': 24,
   trente: 30,
+  'trente-six': 36,
+  quarante: 40,
+  'quarante-huit': 48,
+  soixante: 60,
 };
 
 const GENERIC_WINE_TOKENS = new Set([
@@ -77,7 +92,7 @@ export function normalizeVoiceMatch(value: string): string {
 }
 
 function parseFrenchQuantityToken(token: string): number | null {
-  const clean = token.trim().toLowerCase();
+  const clean = token.trim().toLowerCase().replace(/\s+/g, ' ');
   if (/^\d+$/.test(clean)) {
     const n = Number(clean);
     return n >= 1 && n <= 99 ? n : null;
@@ -86,16 +101,18 @@ function parseFrenchQuantityToken(token: string): number | null {
 }
 
 const REMOVE_VERBS_REGEX =
-  /^(?:supprimer|supprimes|supprimez|supprime|enlever|enl[èe]ves|enlevez|enl[èe]ve|retirer|retires|retirez|retire|sortir|sors|sortez|sort|consommer|consommes|consommez|consomme|boire|bois|bu|ouvrir|ouvres|ouvrez|ouvre|ouvert|d[ée]stocker|d[ée]stockes|d[ée]stockez|d[ée]stocke|effacer|effaces|effacez|efface)\b\s*/i;
+  /^(?:supprimer|supprimes|supprimez|supprime|supprim[ée]e?s?|enlever|enl[èe]ves|enlevez|enl[èe]ve|enlev[ée]e?s?|retirer|retires|retirez|retire|retir[ée]e?s?|sortir|sors|sortez|sort|sortie?s?|consommer|consommes|consommez|consomme|consomm[ée]e?s?|boire|bois|bue?s?|ouvrir|ouvres|ouvrez|ouvre|ouverte?s?|d[ée]guster|d[ée]gustes|d[ée]gustez|d[ée]guste|d[ée]gust[ée]e?s?|finir|finis|finissez|finie?s?|terminer|termines|terminez|termine|termin[ée]e?s?|vider|vides|videz|vide|vid[ée]e?s?|d[ée]stocker|d[ée]stockes|d[ée]stockez|d[ée]stocke|d[ée]stock[ée]e?s?|effacer|effaces|effacez|efface|effac[ée]e?s?)(?=\s|$|[.,;!?…])\s*/i;
 
 const ADD_VERBS_REGEX =
-  /^(?:ajouter|ajoutes|ajoutez|ajoute|rajouter|rajoutes|rajoutez|rajoute|mettre|mets|mettez|enregistrer|enregistres|enregistrez|enregistre|placer|places|placez|place|stocker|stockes|stockez|stocke|rentrer|rentres|rentrez|rentre)\b\s*/i;
+  /^(?:ajouter|ajoutes|ajoutez|ajoute|ajout[ée]e?s?|rajouter|rajoutes|rajoutez|rajoute|rajout[ée]e?s?|mettre|mets|mettez|mise?s?|enregistrer|enregistres|enregistrez|enregistre|enregistr[ée]e?s?|placer|places|placez|place|plac[ée]e?s?|stocker|stockes|stockez|stocke|stock[ée]e?s?|rentrer|rentres|rentrez|rentre|rentr[ée]e?s?|acheter|ach[èe]tes|achetez|ach[èe]te|achet[ée]e?s?|prendre|prends|prenez|prise?s?|commander|commandes|commandez|commande|command[ée]e?s?|recevoir|re[çc]ois|recevez|re[çc]ue?s?|ramener|ram[èe]nes|ramenez|ram[èe]ne|ramen[ée]e?s?|r[ée]cup[ée]rer|r[ée]cup[èe]res|r[ée]cup[èe]re|r[ée]cup[ée]r[ée]e?s?|trouver|trouves|trouvez|trouve|trouv[ée]e?s?|offrir|offerte?s?|acqu[ée]rir|acquise?s?|eu)(?=\s|$|[.,;!?…])\s*/i;
 
 /**
  * Deterministically parses natural French voice commands for BOTH adding and removing bottles:
  * - "ajoutes 6 bouteilles de chateau chasse spleen 2025" -> action: 'add'
+ * - "j'ai acheté six château margaux" -> action: 'add', quantity: 6
+ * - "j'ai pris une caisse de 6 pomerol 2020" -> action: 'add', quantity: 6
  * - "supprime mes 6 chasse spleen 2025" -> action: 'remove'
- * - "j'ai bu 2 bouteilles de margaux 2018 dans le casier droite" -> action: 'remove'
+ * - "j'ai bu deux bouteilles de margaux 2018 dans le casier droite" -> action: 'remove'
  */
 export function parseVoiceCommandText(
   transcript: string,
@@ -118,6 +135,7 @@ export function parseVoiceCommandText(
   let working = rawTranscript
     .replace(/[’']/g, "'")
     .replace(/\s+/g, ' ')
+    .replace(/[.,;!?…]+$/g, '')
     .trim();
 
   // Extract optional target casier/zone clause, e.g. "dans le casier droite" / "du casier gauche"
@@ -165,10 +183,10 @@ export function parseVoiceCommandText(
     bottleFormat = '300 cl';
   }
 
-  // Strip polite lead-in phrases & conversational subject pronouns ("j'ai", "on a", "je voudrais", etc.)
+  // Strip polite lead-in phrases & conversational subject pronouns ("j'ai", "on a", "je viens de", etc.)
   working = working
     .replace(
-      /^(?:s'il\s+te\s+pla[îi]t\s+|merci\s+de\s+)?(?:tu\s+peux\s+|peux-tu\s+|pourrais-tu\s+|je\s+voudrais\s+|je\s+veux\s+|j'aimerais\s+|j'ai\s+|nous\s+avons\s+|on\s+a\s+)?/i,
+      /^(?:s'il\s+te\s+pla[îi]t\s+|merci\s+de\s+)?(?:tu\s+peux\s+|peux-tu\s+|pourrais-tu\s+|je\s+voudrais\s+|je\s+veux\s+|j'aimerais\s+|je\s+viens\s+d'|je\s+viens\s+de\s+|on\s+vient\s+d'|on\s+vient\s+de\s+|nous\s+venons\s+d'|nous\s+venons\s+de\s+|j'ai\s+|nous\s+avons\s+|on\s+a\s+)?/i,
       ''
     )
     .trim();
@@ -182,7 +200,7 @@ export function parseVoiceCommandText(
     action = 'add';
     working = working.replace(ADD_VERBS_REGEX, '').trim();
   } else if (
-    /\b(?:supprimer?|enl[èe]ver?|retirer?|sortir?|consommer?|j'ai\s+bu|on\s+a\s+bu|d[ée]stocker?)\b/i.test(
+    /(?:^|\s)(?:supprimer?|supprim[ée]e?s?|enl[èe]ver?|enlev[ée]e?s?|retirer?|retir[ée]e?s?|sortir?|sortie?s?|consommer?|consomm[ée]e?s?|j'ai\s+bu|on\s+a\s+bu|d[ée]gust[ée]e?s?|vid[ée]e?s?|fini[es]?|termin[ée]e?s?|d[ée]stocker?)(?=\s|$|[.,;!?…])/i.test(
       rawTranscript
     )
   ) {
@@ -199,34 +217,100 @@ export function parseVoiceCommandText(
   // Strip possessives / definite articles after the verb ("supprime mes 6 ...", "enlève les 2 ...", "supprime mon ...")
   working = working.replace(/^(?:mes|mon|ma|nos|notre|les|le|la|l')\s+/i, '').trim();
 
-  // Extract quantity + unit ("6 bouteilles de", "trois magnums d'", "12 cols de", or bare leading number)
+  // Extract quantity expressions (cases, dozens, pairs, N×M, unit words, or bare leading number)
   let quantity = 1;
   const numberWordPattern = Object.keys(FRENCH_NUMBERS)
     .sort((a, b) => b.length - a.length)
     .join('|');
-  const qtyWithUnitRegex = new RegExp(
-    `^(\\d+|${numberWordPattern})\\s+(?:demi[-\\s]?bouteilles?|bouteilles?|magnums?|j[ée]roboams?|cols?|flacons?)\\b(?:\\s+(?:de|d'))?\\s*`,
+
+  const multiPackRegex = new RegExp(
+    `^(\\d{1,2}|${numberWordPattern})\\s*(?:[x×]\\s*(\\d{1,2})|(?:caisses?|cartons?|coffrets?|lots?)\\s+(?:de|d')\\s*(\\d{1,2}|${numberWordPattern}))(?:\\s+(?:bouteilles?|flacons?|cols?))?(?:\\s+(?:de|d'))?\\s*`,
     'i'
   );
-  const qtyUnitMatch = working.match(qtyWithUnitRegex);
-  if (qtyUnitMatch) {
-    const parsedQty = parseFrenchQuantityToken(qtyUnitMatch[1]);
-    if (parsedQty !== null) {
-      quantity = parsedQty;
-    }
-    working = working.slice(qtyUnitMatch[0].length).trim();
-  } else if (/^(?:demi[-\s]?bouteilles?|bouteilles?|magnums?|j[ée]roboams?)\s+(?:de|d')\s*/i.test(working)) {
-    // e.g. "supprime ma bouteille de chasse spleen" -> remaining "bouteille de chasse spleen"
-    working = working.replace(/^(?:demi[-\s]?bouteilles?|bouteilles?|magnums?|j[ée]roboams?)\s+(?:de|d')\s*/i, '').trim();
+  const singlePackWithSizeRegex = new RegExp(
+    `^(?:(demi[-\\s]?caisses?|demi[-\\s]?douzaines?)|(douzaines?)|(paires?|couples?)|(caisses?|cartons?|coffrets?|lots?))(?:\\s+(?:de|d')\\s*(\\d{1,2}|${numberWordPattern}))?(?:\\s+(?:bouteilles?|flacons?|cols?))?(?:\\s+(?:de|d'))?\\s*`,
+    'i'
+  );
+  const multipliedUnitWordRegex = new RegExp(
+    `^(\\d{1,2}|${numberWordPattern})\\s+(?:(demi[-\\s]?caisses?|demi[-\\s]?douzaines?)|(douzaines?)|(paires?|couples?)|(caisses?|cartons?))(?:\\s+(?:de|d'))?\\s*`,
+    'i'
+  );
+  const qtyWithUnitRegex = new RegExp(
+    `^(\\d{1,2}|${numberWordPattern})\\s+(?:demi[-\\s]?bouteilles?|bouteilles?|magnums?|j[ée]roboams?|cols?|flacons?)\\b(?:\\s+(?:de|d'))?\\s*`,
+    'i'
+  );
+
+  const multiPackMatch = working.match(multiPackRegex);
+  if (multiPackMatch) {
+    const outerQty = parseFrenchQuantityToken(multiPackMatch[1]) ?? 1;
+    const innerRaw = multiPackMatch[2] || multiPackMatch[3];
+    const innerQty = innerRaw ? parseFrenchQuantityToken(innerRaw) ?? 6 : 6;
+    quantity = outerQty * innerQty;
+    working = working.slice(multiPackMatch[0].length).trim();
   } else {
-    // Check bare leading quantity: e.g. "6 chateau chasse spleen 2025" (not a 4-digit year)
-    const bareQtyRegex = new RegExp(`^(\\d{1,2}|${numberWordPattern})\\s+(?:de\\s+|d')?(.+)$`, 'i');
-    const bareMatch = working.match(bareQtyRegex);
-    if (bareMatch) {
-      const parsedQty = parseFrenchQuantityToken(bareMatch[1]);
-      if (parsedQty !== null) {
-        quantity = parsedQty;
-        working = bareMatch[2].trim();
+    const multUnitMatch = working.match(multipliedUnitWordRegex);
+    if (multUnitMatch) {
+      const count = parseFrenchQuantityToken(multUnitMatch[1]) ?? 1;
+      const unitSize = multUnitMatch[2] ? 6 : multUnitMatch[3] ? 12 : multUnitMatch[4] ? 2 : 6;
+      quantity = count * unitSize;
+      working = working.slice(multUnitMatch[0].length).trim();
+    } else {
+      const singlePackMatch = working.match(singlePackWithSizeRegex);
+      if (singlePackMatch) {
+        if (singlePackMatch[5]) {
+          quantity = parseFrenchQuantityToken(singlePackMatch[5]) ?? 6;
+        } else if (singlePackMatch[1]) {
+          quantity = 6;
+        } else if (singlePackMatch[2]) {
+          quantity = 12;
+        } else if (singlePackMatch[3]) {
+          quantity = 2;
+        } else {
+          quantity = 6;
+        }
+        working = working.slice(singlePackMatch[0].length).trim();
+      } else {
+        const qtyUnitMatch = working.match(qtyWithUnitRegex);
+        if (qtyUnitMatch) {
+          const parsedQty = parseFrenchQuantityToken(qtyUnitMatch[1]);
+          if (parsedQty !== null) {
+            quantity = parsedQty;
+          }
+          working = working.slice(qtyUnitMatch[0].length).trim();
+        } else if (/^(?:demi[-\s]?bouteilles?|bouteilles?|magnums?|j[ée]roboams?)\s+(?:de|d')\s*/i.test(working)) {
+          working = working
+            .replace(/^(?:demi[-\s]?bouteilles?|bouteilles?|magnums?|j[ée]roboams?)\s+(?:de|d')\s*/i, '')
+            .trim();
+        } else {
+          // Check bare leading quantity: e.g. "six chateau margaux" or "6 chateau chasse spleen 2025"
+          const bareQtyRegex = new RegExp(`^(\\d{1,2}|${numberWordPattern})(?:\\s+|$)(?:de\\s+|d')?(.+)$`, 'i');
+          const bareMatch = working.match(bareQtyRegex);
+          if (bareMatch) {
+            const parsedQty = parseFrenchQuantityToken(bareMatch[1]);
+            if (parsedQty !== null) {
+              const afterQty = bareMatch[2].trim();
+              // Handle "une caisse de 6 ..." / "une douzaine de ..." when preceded by "un" / "une"
+              const packAfterOne = afterQty.match(singlePackWithSizeRegex);
+              if (parsedQty === 1 && packAfterOne) {
+                if (packAfterOne[5]) {
+                  quantity = parseFrenchQuantityToken(packAfterOne[5]) ?? 6;
+                } else if (packAfterOne[1]) {
+                  quantity = 6;
+                } else if (packAfterOne[2]) {
+                  quantity = 12;
+                } else if (packAfterOne[3]) {
+                  quantity = 2;
+                } else {
+                  quantity = 6;
+                }
+                working = afterQty.slice(packAfterOne[0].length).trim();
+              } else {
+                quantity = parsedQty;
+                working = afterQty;
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -245,6 +329,7 @@ export function parseVoiceCommandText(
   let wineQuery = working
     .replace(/\bmill[ée]sime\b\s*/gi, '')
     .replace(/\b(19[4-9]\d|20[0-3]\d)\b/g, ' ')
+    .replace(/[.,;!?…]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 

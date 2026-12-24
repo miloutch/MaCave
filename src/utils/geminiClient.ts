@@ -18,20 +18,40 @@ export async function checkGeminiStatus(): Promise<boolean> {
   }
 }
 
-export async function transcribeVoiceAudio(audioDataUrl: string): Promise<string> {
-  const res = await fetch('/api/gemini/transcribe', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ audioDataUrl }),
-  });
-  const payload = (await res.json().catch(() => ({}))) as {
-    transcript?: string;
-    error?: string;
-  };
-  if (!res.ok || !payload.transcript) {
-    throw new Error(payload.error || 'Impossible de transcrire l’enregistrement vocal.');
+export async function transcribeVoiceAudio(
+  audioDataUrl: string,
+  cellarHints?: string[]
+): Promise<string> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 25_000);
+  try {
+    const res = await fetch('/api/gemini/transcribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        audioDataUrl,
+        ...(cellarHints && cellarHints.length > 0 ? { cellarHints } : {}),
+      }),
+      signal: controller.signal,
+    });
+    const payload = (await res.json().catch(() => ({}))) as {
+      transcript?: string;
+      error?: string;
+    };
+    if (!res.ok || !payload.transcript) {
+      const err = new Error(payload.error || 'Impossible de transcrire l’enregistrement vocal.');
+      Object.assign(err, { status: res.status });
+      throw err;
+    }
+    return payload.transcript;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('La transcription a pris trop de temps. Réessayez avec une phrase plus courte.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return payload.transcript;
 }
 
 export async function parseVoiceWineCommand(params: {
@@ -58,19 +78,33 @@ export async function enrichWineWithGemini(params: {
   imageDataUrl?: string;
   existingWine?: Partial<Wine>;
 }): Promise<GeminiWineEnrichment> {
-  const res = await fetch('/api/gemini/enrich', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
-  const payload = (await res.json().catch(() => ({}))) as {
-    result?: GeminiWineEnrichment;
-    error?: string;
-  };
-  if (!res.ok || !payload.result) {
-    throw new Error(payload.error || 'Impossible de contacter le service Gemini.');
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 35_000);
+  try {
+    const res = await fetch('/api/gemini/enrich', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+      signal: controller.signal,
+    });
+    const payload = (await res.json().catch(() => ({}))) as {
+      result?: GeminiWineEnrichment;
+      error?: string;
+    };
+    if (!res.ok || !payload.result) {
+      const err = new Error(payload.error || 'Impossible de contacter le service Gemini.');
+      Object.assign(err, { status: res.status });
+      throw err;
+    }
+    return payload.result;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('L’analyse de l’étiquette a pris trop de temps. Réessayez.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return payload.result;
 }
 
 export async function enrichWinesBatchWithGemini(

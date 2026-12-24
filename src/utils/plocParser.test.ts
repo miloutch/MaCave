@@ -693,6 +693,89 @@ test('parseVoiceCommandText extracts add/remove intent, quantity, wine query, vi
   assert.equal(r4.wineQuery, 'chasse spleen');
 });
 
+test('parseVoiceCommandText handles conversational French verbs, past participles, cases, dozens, and homophones', () => {
+  const zones = ['Casier droite', 'Casier gauche'];
+
+  const a1 = parseVoiceCommandText("j'ai acheté six château margaux", zones);
+  assert.equal(a1.action, 'add');
+  assert.equal(a1.quantity, 6);
+  assert.equal(a1.wineQuery, 'château margaux');
+
+  const a2 = parseVoiceCommandText("j'ai acheté six chateau margaux.", zones);
+  assert.equal(a2.action, 'add');
+  assert.equal(a2.quantity, 6);
+  assert.equal(a2.wineQuery, 'chateau margaux');
+
+  const a3 = parseVoiceCommandText("j'ai pris une caisse de 6 pomerol 2020", zones);
+  assert.equal(a3.action, 'add');
+  assert.equal(a3.quantity, 6);
+  assert.equal(a3.vintage, 2020);
+  assert.equal(a3.wineQuery, 'pomerol');
+
+  const a4 = parseVoiceCommandText('on a commandé deux caisses de 6 chasse-spleen 2021', zones);
+  assert.equal(a4.action, 'add');
+  assert.equal(a4.quantity, 12);
+  assert.equal(a4.vintage, 2021);
+  assert.equal(a4.wineQuery, 'chasse-spleen');
+
+  const a5 = parseVoiceCommandText("j'ai reçu une douzaine de chablis 2022", zones);
+  assert.equal(a5.action, 'add');
+  assert.equal(a5.quantity, 12);
+  assert.equal(a5.vintage, 2022);
+  assert.equal(a5.wineQuery, 'chablis');
+
+  const a6 = parseVoiceCommandText("j'ai ramené une demi-douzaine de sancerre", zones);
+  assert.equal(a6.action, 'add');
+  assert.equal(a6.quantity, 6);
+  assert.equal(a6.wineQuery, 'sancerre');
+
+  const a7 = parseVoiceCommandText("je viens d'acheter 2x6 côte-rôtie 2019", zones);
+  assert.equal(a7.action, 'add');
+  assert.equal(a7.quantity, 12);
+  assert.equal(a7.vintage, 2019);
+  assert.equal(a7.wineQuery, 'côte-rôtie');
+
+  const a8 = parseVoiceCommandText("j'ai acheté cis château margaux", zones);
+  assert.equal(a8.action, 'add');
+  assert.equal(a8.quantity, 6);
+  assert.equal(a8.wineQuery, 'château margaux');
+
+  const a9 = parseVoiceCommandText("j'ai acheté 2018 château margaux", zones);
+  assert.equal(a9.action, 'add');
+  assert.equal(a9.quantity, 1);
+  assert.equal(a9.vintage, 2018);
+  assert.equal(a9.wineQuery, 'château margaux');
+
+  const a10 = parseVoiceCommandText("j'ai acheté une caisse de margaux", zones);
+  assert.equal(a10.action, 'add');
+  assert.equal(a10.quantity, 6);
+  assert.equal(a10.wineQuery, 'margaux');
+
+  const rm1 = parseVoiceCommandText('on a fini deux bouteilles de gevrey-chambertin 2018', zones);
+  assert.equal(rm1.action, 'remove');
+  assert.equal(rm1.quantity, 2);
+  assert.equal(rm1.vintage, 2018);
+  assert.equal(rm1.wineQuery, 'gevrey-chambertin');
+
+  const rm2 = parseVoiceCommandText("j'ai ouvert une bouteille de margaux dans le casier droite", zones);
+  assert.equal(rm2.action, 'remove');
+  assert.equal(rm2.quantity, 1);
+  assert.equal(rm2.zoneHint, 'Casier droite');
+  assert.equal(rm2.wineQuery, 'margaux');
+
+  const rm3 = parseVoiceCommandText('nous avons dégusté une paire de meursault 2020', zones);
+  assert.equal(rm3.action, 'remove');
+  assert.equal(rm3.quantity, 2);
+  assert.equal(rm3.vintage, 2020);
+  assert.equal(rm3.wineQuery, 'meursault');
+
+  const rm4 = parseVoiceCommandText('on a bu une caisse de 6 bordeaux 2019', zones);
+  assert.equal(rm4.action, 'remove');
+  assert.equal(rm4.quantity, 6);
+  assert.equal(rm4.vintage, 2019);
+  assert.equal(rm4.wineQuery, 'bordeaux');
+});
+
 test('upsertWine places multiple bottles across selected free slots and computes unplaced accurately', () => {
   const cellar = createEmptyCellar();
   cellar.zones.push({ id: 'z1', nom: 'Casier droite', lignes: 3, colonnes: 4 });

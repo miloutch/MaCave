@@ -65,6 +65,10 @@ interface SpeechRecognitionLike {
   interimResults: boolean;
   continuous: boolean;
   maxAlternatives: number;
+  onstart?: (() => void) | null;
+  onaudiostart?: (() => void) | null;
+  onspeechstart?: (() => void) | null;
+  onnomatch?: (() => void) | null;
   onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
   onerror: ((ev: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
@@ -181,6 +185,19 @@ export function VoiceAddModal({
   const [interimTranscript, setInterimTranscript] = useState('');
   const [listeningMode, setListeningMode] = useState<'idle' | 'speech' | 'recorder' | 'transcribing'>('idle');
   const [micNotice, setMicNotice] = useState('');
+  const [speechDetected, setSpeechDetected] = useState(false);
+  const [vadActive, setVadActive] = useState(false);
+  const [offerBrowserDictation, setOfferBrowserDictation] = useState(false);
+  const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>(() => {
+    try {
+      return typeof localStorage !== 'undefined' ? localStorage.getItem('caveau_mic_device_id') || '' : '';
+    } catch {
+      return '';
+    }
+  });
+  const [lastAudioUrl, setLastAudioUrl] = useState('');
+  const [lastAudioMeta, setLastAudioMeta] = useState('');
 
   // Parsed command & placement state
   const [quantity, setQuantity] = useState(1);
@@ -208,11 +225,66 @@ export function VoiceAddModal({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const vadRafRef = useRef<number | null>(null);
+  const vadMaxTimerRef = useRef<number | null>(null);
+  const speechTimeoutRef = useRef<number | null>(null);
+  const meterBarRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const captureSessionRef = useRef(0);
+  const lastAudioUrlRef = useRef('');
+  const transcriptInputRef = useRef<HTMLInputElement | null>(null);
   const aiRequestIdRef = useRef(0);
   const userEditedQuantityRef = useRef(false);
   const userChangedSlotsRef = useRef(false);
 
+  const focusTranscriptInput = useCallback(() => {
+    window.setTimeout(() => {
+      transcriptInputRef.current?.focus();
+    }, 60);
+  }, []);
+
+  const clearLastAudioUrl = useCallback(() => {
+    if (lastAudioUrlRef.current) {
+      URL.revokeObjectURL(lastAudioUrlRef.current);
+      lastAudioUrlRef.current = '';
+    }
+    setLastAudioUrl('');
+    setLastAudioMeta('');
+  }, []);
+
   const winesList = useMemo(() => Array.from(winesById.values()), [winesById]);
+
+  const cellarHints = useMemo(() => {
+    const seen = new Set<string>();
+    const hints: string[] = [];
+    const push = (val?: string) => {
+      if (!val) return;
+      const clean = val.replace(/\s+/g, ' ').trim();
+      if (clean.length < 3 || clean.length > 60) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      hints.push(clean);
+    };
+
+    for (const z of zones) {
+      if (hints.length >= 80) break;
+      push(z.nom);
+    }
+    for (const w of winesList) {
+      if (hints.length >= 80) break;
+      push(w.nom);
+    }
+    for (const w of winesList) {
+      if (hints.length >= 80) break;
+      push(w.appellation);
+    }
+    for (const w of winesList) {
+      if (hints.length >= 80) break;
+      push(w.producteur);
+    }
+    return hints.slice(0, 80);
+  }, [zones, winesList]);
 
   const duplicateWine = useMemo(() => {
     if (step !== 'review' || !draft.nom.trim()) return null;
@@ -228,9 +300,38 @@ export function VoiceAddModal({
     });
   }, [step, draft.nom, draft.millesime, draft.couleur, draft.formatBouteille, winesList]);
 
+  const cleanupAudioMonitor = useCallback(() => {
+    if (vadRafRef.current !== null) {
+      cancelAnimationFrame(vadRafRef.current);
+      vadRafRef.current = null;
+    }
+    if (vadMaxTimerRef.current !== null) {
+      window.clearTimeout(vadMaxTimerRef.current);
+      vadMaxTimerRef.current = null;
+    }
+    if (speechTimeoutRef.current !== null) {
+      window.clearTimeout(speechTimeoutRef.current);
+      speechTimeoutRef.current = null;
+    }
+    if (audioContextRef.current) {
+      const ctx = audioContextRef.current;
+      audioContextRef.current = null;
+      void ctx.close().catch(() => {});
+    }
+    for (const bar of meterBarRefs.current) {
+      if (bar) bar.style.transform = 'scaleY(0.2)';
+    }
+  }, []);
+
   const stopAudioCapture = useCallback(() => {
+    captureSessionRef.current++;
+    cleanupAudioMonitor();
     if (recognitionRef.current) {
       try {
+        recognitionRef.current.onstart = null;
+        recognitionRef.current.onaudiostart = null;
+        recognitionRef.current.onspeechstart = null;
+        recognitionRef.current.onnomatch = null;
         recognitionRef.current.onresult = null;
         recognitionRef.current.onerror = null;
         recognitionRef.current.onend = null;
@@ -242,6 +343,9 @@ export function VoiceAddModal({
     }
     if (recorderRef.current) {
       try {
+        recorderRef.current.ondataavailable = null;
+        recorderRef.current.onstop = null;
+        recorderRef.current.onerror = null;
         if (recorderRef.current.state !== 'inactive') {
           recorderRef.current.stop();
         }
@@ -250,13 +354,16 @@ export function VoiceAddModal({
       }
       recorderRef.current = null;
     }
+    audioChunksRef.current = [];
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((track) => track.stop());
       mediaStreamRef.current = null;
     }
     setListeningMode('idle');
+    setSpeechDetected(false);
+    setVadActive(false);
     setInterimTranscript('');
-  }, []);
+  }, [cleanupAudioMonitor]);
 
   // Occupied map across all zones
   const occupiedSlotsMap = useMemo(() => {
@@ -633,91 +740,25 @@ export function VoiceAddModal({
     ]
   );
 
-  const startRecorderFallback = useCallback(async () => {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setListeningMode('idle');
-      setMicNotice('Le microphone n’est pas accessible sur ce navigateur. Saisissez ou collez votre commande ci-dessous.');
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-      audioChunksRef.current = [];
-
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/webm')
-          ? 'audio/webm'
-          : MediaRecorder.isTypeSupported('audio/mp4')
-            ? 'audio/mp4'
-            : '';
-
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      recorderRef.current = recorder;
-      setListeningMode('recorder');
-      setMicNotice('');
-
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) {
-          audioChunksRef.current.push(ev.data);
-        }
-      };
-
-      recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        mediaStreamRef.current = null;
-        recorderRef.current = null;
-
-        const blob = new Blob(audioChunksRef.current, {
-          type: recorder.mimeType || mimeType || 'audio/webm',
-        });
-        audioChunksRef.current = [];
-
-        if (blob.size < 400) {
-          setListeningMode('idle');
-          return;
-        }
-
-        setListeningMode('transcribing');
-        try {
-          const dataUrl = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onerror = () => reject(new Error('Lecture audio impossible.'));
-            reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-            reader.readAsDataURL(blob);
-          });
-          const spoken = await transcribeVoiceAudio(dataUrl);
-          setTranscript(spoken);
-          setListeningMode('idle');
-          proceedToPlacement(spoken);
-        } catch (err) {
-          setListeningMode('idle');
-          setMicNotice(
-            err instanceof Error
-              ? err.message
-              : 'Transcription vocale indisponible. Vous pouvez saisir la commande manuellement.'
-          );
-        }
-      };
-
-      recorder.start();
-    } catch {
-      setListeningMode('idle');
-      setMicNotice('Autorisation microphone refusée ou indisponible. Vous pouvez dicter ou saisir la commande ci-dessous.');
-    }
-  }, [proceedToPlacement]);
-
-  const startVoiceCapture = useCallback(() => {
+  const startSpeechRecognitionCapture = useCallback(() => {
     stopAudioCapture();
     setMicNotice('');
+    setOfferBrowserDictation(false);
+
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setListeningMode('idle');
+      setMicNotice('Le microphone nécessite une connexion sécurisée (HTTPS). Saisissez votre commande ci-dessous.');
+      return;
+    }
 
     const RecognitionCtor = getSpeechRecognitionCtor();
     if (!RecognitionCtor) {
-      void startRecorderFallback();
+      setListeningMode('idle');
+      setMicNotice('La dictée vocale native n’est pas disponible sur ce navigateur. Saisissez votre commande ci-dessous.');
       return;
     }
 
+    const mySession = captureSessionRef.current;
     try {
       const recognition = new RecognitionCtor();
       recognition.lang = 'fr-FR';
@@ -728,8 +769,70 @@ export function VoiceAddModal({
       let latestFinal = '';
       let latestAny = '';
       let autoAdvanced = false;
+      let sawError = false;
+      let sawSpeech = false;
+
+      const clearSafetyTimer = () => {
+        if (speechTimeoutRef.current !== null) {
+          window.clearTimeout(speechTimeoutRef.current);
+          speechTimeoutRef.current = null;
+        }
+      };
+
+      const armSafetyTimer = () => {
+        clearSafetyTimer();
+        speechTimeoutRef.current = window.setTimeout(() => {
+          if (mySession !== captureSessionRef.current) return;
+          if (!latestFinal && !latestAny) {
+            try {
+              recognition.abort();
+            } catch {
+              // ignore
+            }
+            recognitionRef.current = null;
+            setListeningMode('idle');
+            setSpeechDetected(false);
+            setInterimTranscript('');
+            setMicNotice(
+              sawSpeech
+                ? 'Aucune transcription reçue du navigateur. Appuyez sur le micro pour réessayer ou saisissez votre commande.'
+                : 'Aucune parole détectée par la dictée du navigateur. Appuyez sur le micro pour réessayer.'
+            );
+          }
+        }, 10_000);
+      };
+
+      recognition.onstart = () => {
+        if (mySession !== captureSessionRef.current) return;
+        armSafetyTimer();
+      };
+
+      recognition.onaudiostart = () => {
+        if (mySession !== captureSessionRef.current) return;
+        armSafetyTimer();
+      };
+
+      recognition.onspeechstart = () => {
+        if (mySession !== captureSessionRef.current) return;
+        sawSpeech = true;
+        setSpeechDetected(true);
+        armSafetyTimer();
+      };
+
+      recognition.onnomatch = () => {
+        if (mySession !== captureSessionRef.current) return;
+        sawError = true;
+        clearSafetyTimer();
+        setListeningMode('idle');
+        setSpeechDetected(false);
+        setMicNotice('Aucune parole reconnue. Parlez distinctement près du micro ou saisissez votre commande.');
+      };
 
       recognition.onresult = (event) => {
+        if (mySession !== captureSessionRef.current) return;
+        sawSpeech = true;
+        setSpeechDetected(true);
+        armSafetyTimer();
         let finalPart = '';
         let interimPart = '';
         for (let i = 0; i < event.results.length; i++) {
@@ -755,46 +858,442 @@ export function VoiceAddModal({
 
         if (latestFinal && !autoAdvanced) {
           autoAdvanced = true;
+          clearSafetyTimer();
           proceedToPlacement(latestFinal);
         }
       };
 
       recognition.onerror = (ev) => {
+        if (mySession !== captureSessionRef.current) return;
         const code = ev.error || '';
+        sawError = true;
+        clearSafetyTimer();
         recognitionRef.current = null;
-        if (code === 'not-allowed' || code === 'service-not-allowed') {
-          setListeningMode('idle');
-          setMicNotice('Accès au microphone refusé. Saisissez votre commande ci-dessous ou autorisez le micro.');
-          return;
-        }
-        if (code === 'audio-capture' || code === 'network' || code === 'language-not-supported') {
-          void startRecorderFallback();
-          return;
-        }
         setListeningMode('idle');
+        setSpeechDetected(false);
         if (code === 'no-speech') {
           setMicNotice('Aucune voix détectée. Appuyez sur le micro pour réessayer ou tapez votre demande.');
+        } else if (code === 'not-allowed' || code === 'service-not-allowed') {
+          setMicNotice('Dictée du navigateur bloquée ou refusée. Autorisez le micro puis réessayez.');
+        } else if (code === 'audio-capture') {
+          setMicNotice('Aucun microphone disponible. Vérifiez vos réglages audio.');
+        } else if (code === 'network') {
+          setMicNotice('Erreur réseau de la dictée du navigateur. Vérifiez votre connexion ou saisissez votre commande.');
+        } else if (code !== 'aborted') {
+          setMicNotice('La dictée vocale s’est interrompue. Appuyez sur le micro pour réessayer.');
         }
       };
 
       recognition.onend = () => {
+        if (mySession !== captureSessionRef.current) return;
+        clearSafetyTimer();
         recognitionRef.current = null;
         setListeningMode((prev) => (prev === 'speech' ? 'idle' : prev));
+        setSpeechDetected(false);
         setInterimTranscript('');
         const textToUse = latestFinal || latestAny;
         if (textToUse && !autoAdvanced) {
           autoAdvanced = true;
           proceedToPlacement(textToUse);
+        } else if (!textToUse && !sawError && !autoAdvanced) {
+          setMicNotice('Aucune parole détectée. Appuyez sur le micro pour réessayer ou saisissez votre commande.');
         }
       };
 
       recognitionRef.current = recognition;
       setListeningMode('speech');
+      setSpeechDetected(false);
+      setVadActive(false);
       recognition.start();
+      armSafetyTimer();
     } catch {
-      void startRecorderFallback();
+      setListeningMode('idle');
+      setMicNotice('Impossible de démarrer la dictée du navigateur. Vous pouvez saisir votre commande ci-dessous.');
     }
-  }, [stopAudioCapture, startRecorderFallback, proceedToPlacement]);
+  }, [stopAudioCapture, proceedToPlacement]);
+
+  const startRecorderCapture = useCallback(async (overrideDeviceId?: string) => {
+    stopAudioCapture();
+    clearLastAudioUrl();
+    setMicNotice('');
+    setOfferBrowserDictation(false);
+
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setListeningMode('idle');
+      setMicNotice('Le microphone nécessite une connexion sécurisée (HTTPS). Saisissez votre commande ci-dessous.');
+      return;
+    }
+    if (
+      typeof navigator === 'undefined' ||
+      typeof navigator.mediaDevices?.getUserMedia !== 'function' ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      startSpeechRecognitionCapture();
+      return;
+    }
+
+    const mySession = captureSessionRef.current;
+    const preferredDeviceId = overrideDeviceId !== undefined ? overrideDeviceId : selectedDeviceId;
+    try {
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(
+          preferredDeviceId
+            ? { audio: { deviceId: { ideal: preferredDeviceId } } }
+            : { audio: true }
+        );
+      } catch (constraintErr) {
+        const name =
+          constraintErr instanceof DOMException || constraintErr instanceof Error ? constraintErr.name : '';
+        if (name === 'OverconstrainedError' || name === 'TypeError' || name === 'NotFoundError') {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } else {
+          throw constraintErr;
+        }
+      }
+
+      if (mySession !== captureSessionRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+
+      const audioTrack = stream.getAudioTracks()[0];
+      if (!audioTrack || audioTrack.readyState === 'ended') {
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        setListeningMode('idle');
+        setMicNotice('Le micro est occupé par un appel téléphonique ou une autre application. Saisissez votre commande ci-dessous.');
+        focusTranscriptInput();
+        return;
+      }
+
+      // Ensure labels are unlocked now that permission is granted and refresh mic list
+      if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+        void navigator.mediaDevices
+          .enumerateDevices()
+          .then((devices) => {
+            if (mySession !== captureSessionRef.current) return;
+            const inputs = devices.filter((d) => d.kind === 'audioinput');
+            setAudioInputs(inputs);
+            const activeSettingsId = audioTrack.getSettings?.().deviceId;
+            if (activeSettingsId && !preferredDeviceId) {
+              setSelectedDeviceId(activeSettingsId);
+            }
+          })
+          .catch(() => {});
+      }
+
+      const activeMicLabel = audioTrack.label || 'Micro par défaut';
+      let trackWasMuted = Boolean(audioTrack.muted);
+      if (audioTrack.muted) {
+        setMicNotice(`Le micro actif (« ${activeMicLabel} ») semble monopolisé par un appel téléphonique ou une autre application. Vous pouvez saisir votre commande ci-dessous.`);
+        focusTranscriptInput();
+      }
+      audioTrack.onmute = () => {
+        if (mySession !== captureSessionRef.current) return;
+        trackWasMuted = true;
+        setMicNotice(`Le micro actif (« ${activeMicLabel} ») vient d’être coupé par un appel téléphonique ou une autre application. Vous pouvez saisir votre commande ci-dessous.`);
+        focusTranscriptInput();
+      };
+      audioTrack.onunmute = () => {
+        if (mySession !== captureSessionRef.current) return;
+        trackWasMuted = false;
+        setMicNotice('');
+      };
+
+      const candidateTypes = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+      ];
+      const mimeType =
+        typeof MediaRecorder.isTypeSupported === 'function'
+          ? candidateTypes.find((t) => MediaRecorder.isTypeSupported(t)) ?? ''
+          : '';
+
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recorderRef.current = recorder;
+      setListeningMode('recorder');
+      setSpeechDetected(false);
+
+      // Live audio level meter + automatic silence detection (VAD)
+      let peakLevel = 0;
+      let audioMonitorRan = false;
+      let vadSawSpeech = false;
+      const recordingStartedAt = performance.now();
+
+      // Safety cap so recording can never stay stuck indefinitely
+      vadMaxTimerRef.current = window.setTimeout(() => {
+        if (mySession !== captureSessionRef.current) return;
+        if (recorderRef.current === recorder && recorder.state !== 'inactive') {
+          recorder.stop();
+        }
+      }, 22_000);
+
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const audioCtx = new AudioCtx();
+          audioContextRef.current = audioCtx;
+          if (audioCtx.state === 'suspended') {
+            void audioCtx.resume().catch(() => {});
+          }
+          const source = audioCtx.createMediaStreamSource(stream);
+          const analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 512;
+          analyser.smoothingTimeConstant = 0.25;
+          source.connect(analyser);
+          const timeData = new Uint8Array(analyser.fftSize);
+          setVadActive(true);
+
+          let noiseFloor = 0.014;
+          let speechActiveMs = 0;
+          let totalSpeechMs = 0;
+          let silenceSince = 0;
+          let lastTick = performance.now();
+          let speechUiFlipped = false;
+
+          const tick = (now: number) => {
+            if (mySession !== captureSessionRef.current || recorderRef.current !== recorder) return;
+            const dt = Math.min(100, Math.max(0, now - lastTick));
+            lastTick = now;
+
+            const elapsed = now - recordingStartedAt;
+
+            // If AudioContext stays suspended (common on mobile autoplay policies), never fake silence —
+            // switch cleanly to manual tap-to-stop mode so recording continues normally.
+            if (audioCtx.state !== 'running') {
+              if (elapsed >= 600) {
+                setVadActive(false);
+                return;
+              }
+              vadRafRef.current = requestAnimationFrame(tick);
+              return;
+            }
+
+            audioMonitorRan = true;
+            analyser.getByteTimeDomainData(timeData);
+            let sumSq = 0;
+            for (let i = 0; i < timeData.length; i++) {
+              const sample = (timeData[i] - 128) / 128;
+              sumSq += sample * sample;
+            }
+            const rms = Math.sqrt(sumSq / timeData.length);
+            if (elapsed >= 250 && rms > peakLevel) peakLevel = rms;
+
+            if (elapsed < 600) {
+              noiseFloor = Math.min(0.045, Math.max(0.008, noiseFloor * 0.85 + rms * 0.15));
+            } else if (!vadSawSpeech && rms < noiseFloor * 1.4) {
+              noiseFloor = Math.min(0.045, Math.max(0.008, noiseFloor * 0.96 + rms * 0.04));
+            }
+            const threshold = Math.min(0.085, Math.max(0.028, noiseFloor * 2.4));
+
+            // Update 5-bar waveform directly via DOM transform (zero React re-renders)
+            const norm = Math.min(1, rms / 0.14);
+            const weights = [0.55, 0.88, 1.0, 0.82, 0.5];
+            for (let i = 0; i < weights.length; i++) {
+              const bar = meterBarRefs.current[i];
+              if (bar) {
+                const wave = 0.82 + 0.18 * Math.sin(now * 0.012 + i * 1.3);
+                const scale = Math.max(0.18, Math.min(1, 0.18 + norm * weights[i] * wave));
+                bar.style.transform = `scaleY(${scale.toFixed(3)})`;
+              }
+            }
+
+            // Ignore initial 250ms so tapping the button or mic open pop doesn't trigger speech
+            if (elapsed >= 250) {
+              if (rms > threshold) {
+                speechActiveMs += dt;
+                totalSpeechMs += dt;
+                silenceSince = 0;
+                if (!vadSawSpeech && speechActiveMs >= 220) {
+                  vadSawSpeech = true;
+                  if (!speechUiFlipped) {
+                    speechUiFlipped = true;
+                    setSpeechDetected(true);
+                  }
+                }
+              } else {
+                if (!vadSawSpeech) {
+                  speechActiveMs = Math.max(0, speechActiveMs - dt * 0.6);
+                } else if (rms <= threshold * 0.82) {
+                  if (silenceSince === 0) silenceSince = now;
+                  if (now - silenceSince >= 2000 && elapsed >= 1200 && totalSpeechMs >= 220) {
+                    if (recorder.state !== 'inactive') recorder.stop();
+                    return;
+                  }
+                }
+              }
+            }
+
+            if (!vadSawSpeech && elapsed >= 10_000) {
+              if (peakLevel >= 0.032 && recorder.state !== 'inactive') {
+                recorder.stop();
+              } else {
+                stopAudioCapture();
+                setMicNotice(
+                  'Aucun son capté : le micro est peut-être utilisé par un appel téléphonique ou une autre application. Vous pouvez saisir votre commande ci-dessous.'
+                );
+                focusTranscriptInput();
+              }
+              return;
+            }
+
+            vadRafRef.current = requestAnimationFrame(tick);
+          };
+
+          vadRafRef.current = requestAnimationFrame(tick);
+        } else {
+          setVadActive(false);
+        }
+      } catch {
+        setVadActive(false);
+      }
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        if (mySession !== captureSessionRef.current) return;
+        cleanupAudioMonitor();
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        recorderRef.current = null;
+        audioChunksRef.current = [];
+        setListeningMode('idle');
+        setSpeechDetected(false);
+        setVadActive(false);
+        setMicNotice('Erreur pendant l’enregistrement audio. Appuyez sur le micro pour réessayer.');
+      };
+
+      recorder.onstop = async () => {
+        cleanupAudioMonitor();
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        recorderRef.current = null;
+        setSpeechDetected(false);
+        setVadActive(false);
+
+        if (mySession !== captureSessionRef.current) {
+          audioChunksRef.current = [];
+          return;
+        }
+
+        const blobType = recorder.mimeType || mimeType || 'audio/webm';
+        const blob = new Blob(audioChunksRef.current, { type: blobType });
+        audioChunksRef.current = [];
+
+        if (blob.size < 400) {
+          setListeningMode('idle');
+          setMicNotice('Enregistrement trop court. Parlez puis attendez l’arrêt automatique ou saisissez votre commande ci-dessous.');
+          focusTranscriptInput();
+          return;
+        }
+
+        // Skip sending digitally silent or OS-muted recordings (e.g. during a phone call) to preserve quota
+        if (audioMonitorRan && (trackWasMuted || peakLevel < 0.008)) {
+          const replayUrl = URL.createObjectURL(blob);
+          lastAudioUrlRef.current = replayUrl;
+          setLastAudioUrl(replayUrl);
+          setLastAudioMeta(`${Math.round(blob.size / 1024)} Ko`);
+          setListeningMode('idle');
+          setOfferBrowserDictation(Boolean(getSpeechRecognitionCtor()));
+          setMicNotice(
+            'Aucun son capté : un appel téléphonique ou une autre application occupe probablement le micro. Saisissez votre commande ci-dessous.'
+          );
+          focusTranscriptInput();
+          return;
+        }
+
+        setListeningMode('transcribing');
+        try {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('Lecture audio impossible.'));
+            reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+            reader.readAsDataURL(blob);
+          });
+          if (mySession !== captureSessionRef.current) return;
+          const spoken = (await transcribeVoiceAudio(dataUrl, cellarHints)).trim();
+          if (mySession !== captureSessionRef.current) return;
+          if (!spoken || !/[\p{L}\p{N}]/u.test(spoken)) {
+            const replayUrl = URL.createObjectURL(blob);
+            lastAudioUrlRef.current = replayUrl;
+            setLastAudioUrl(replayUrl);
+            setLastAudioMeta(`${Math.round(blob.size / 1024)} Ko`);
+            setListeningMode('idle');
+            setOfferBrowserDictation(Boolean(getSpeechRecognitionCtor()));
+            setMicNotice('Aucune parole claire détectée. Rapprochez-vous du micro et réessayez.');
+            return;
+          }
+          setTranscript(spoken);
+          setListeningMode('idle');
+          proceedToPlacement(spoken);
+        } catch (err) {
+          if (mySession !== captureSessionRef.current) return;
+          const replayUrl = URL.createObjectURL(blob);
+          lastAudioUrlRef.current = replayUrl;
+          setLastAudioUrl(replayUrl);
+          setLastAudioMeta(`${Math.round(blob.size / 1024)} Ko`);
+          setListeningMode('idle');
+          const status =
+            err && typeof err === 'object' && 'status' in err
+              ? Number((err as { status?: unknown }).status)
+              : 0;
+          const hasBrowserSpeech = Boolean(getSpeechRecognitionCtor());
+          if (hasBrowserSpeech && (status === 503 || status === 502 || status === 400 || status === 403 || status === 429 || status === 500)) {
+            setOfferBrowserDictation(true);
+          }
+          setMicNotice(
+            err instanceof Error
+              ? err.message
+              : 'Transcription vocale indisponible. Vous pouvez saisir la commande manuellement.'
+          );
+        }
+      };
+
+      // Record without timeslice so mobile browsers emit one complete, valid container header on stop
+      recorder.start();
+    } catch (err) {
+      cleanupAudioMonitor();
+      setListeningMode('idle');
+      setSpeechDetected(false);
+      setVadActive(false);
+      const errName = err instanceof DOMException || err instanceof Error ? err.name : '';
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+        setMicNotice('Accès au microphone refusé. Autorisez le micro dans les paramètres du navigateur puis réessayez.');
+      } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+        setMicNotice('Aucun microphone détecté sur cet appareil. Vous pouvez saisir votre commande ci-dessous.');
+      } else if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+        setMicNotice('Le micro est déjà utilisé par un appel téléphonique ou une autre application. Saisissez votre commande ci-dessous.');
+        focusTranscriptInput();
+      } else if (getSpeechRecognitionCtor()) {
+        startSpeechRecognitionCapture();
+      } else {
+        setMicNotice('Autorisation microphone refusée ou indisponible. Vous pouvez saisir votre commande ci-dessous.');
+      }
+    }
+  }, [stopAudioCapture, clearLastAudioUrl, cleanupAudioMonitor, startSpeechRecognitionCapture, proceedToPlacement, focusTranscriptInput, cellarHints, selectedDeviceId]);
+
+  const startVoiceCapture = useCallback(() => {
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.mediaDevices?.getUserMedia === 'function' &&
+      typeof MediaRecorder !== 'undefined'
+    ) {
+      void startRecorderCapture();
+      return;
+    }
+    startSpeechRecognitionCapture();
+  }, [startRecorderCapture, startSpeechRecognitionCapture]);
 
   const handleStopVoiceCapture = () => {
     if (listeningMode === 'recorder' && recorderRef.current && recorderRef.current.state !== 'inactive') {
@@ -816,6 +1315,7 @@ export function VoiceAddModal({
   useEffect(() => {
     if (!open) {
       stopAudioCapture();
+      clearLastAudioUrl();
       aiRequestIdRef.current++;
       return;
     }
@@ -823,6 +1323,10 @@ export function VoiceAddModal({
     setTranscript('');
     setInterimTranscript('');
     setMicNotice('');
+    setSpeechDetected(false);
+    setVadActive(false);
+    setOfferBrowserDictation(false);
+    clearLastAudioUrl();
     setQuantity(1);
     setActiveZoneName(defaultZoneName || zones[0]?.nom || '');
     setSelectedSlots([]);
@@ -841,11 +1345,9 @@ export function VoiceAddModal({
     userEditedQuantityRef.current = false;
     userChangedSlotsRef.current = false;
 
-    const timer = window.setTimeout(() => {
-      startVoiceCapture();
-    }, 120);
+    // Start capture immediately to preserve the browser user-gesture activation token
+    startVoiceCapture();
     return () => {
-      window.clearTimeout(timer);
       stopAudioCapture();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1053,10 +1555,34 @@ export function VoiceAddModal({
                 )}
               </button>
 
+              {listeningMode === 'recorder' && (
+                <div
+                  aria-hidden="true"
+                  className="flex items-center justify-center gap-1.5 h-6 mt-2"
+                  data-testid="voice-level-meter"
+                >
+                  {[0, 1, 2, 3, 4].map((idx) => (
+                    <span
+                      key={idx}
+                      ref={(el) => {
+                        meterBarRefs.current[idx] = el;
+                      }}
+                      style={{ transform: 'scaleY(0.2)' }}
+                      className={`w-1.5 h-6 rounded-full origin-center transition-colors ${
+                        speechDetected ? 'bg-cellar-gold' : 'bg-cellar-gold/45'
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
+
               <div className="space-y-1.5 max-w-md">
                 <p className="text-sm font-medium text-cellar-text">
-                  {listeningMode === 'speech' && 'À l’écoute… parlez naturellement'}
-                  {listeningMode === 'recorder' && 'Enregistrement en cours… touchez pour terminer'}
+                  {listeningMode === 'recorder' && vadActive && speechDetected && 'Voix détectée… arrêt automatique dès que vous terminez'}
+                  {listeningMode === 'recorder' && vadActive && !speechDetected && 'À l’écoute… parlez naturellement'}
+                  {listeningMode === 'recorder' && !vadActive && 'Enregistrement en cours… touchez pour terminer'}
+                  {listeningMode === 'speech' && speechDetected && 'Voix détectée… parlez naturellement'}
+                  {listeningMode === 'speech' && !speechDetected && 'À l’écoute (dictée navigateur)… parlez naturellement'}
                   {listeningMode === 'transcribing' && 'Transcription vocale en cours…'}
                   {listeningMode === 'idle' && 'Appuyez sur le micro ou saisissez votre commande'}
                 </p>
@@ -1074,10 +1600,60 @@ export function VoiceAddModal({
                 </div>
               )}
 
+              {audioInputs.length > 1 && (
+                <div className="max-w-xs w-full">
+                  <label htmlFor="voice-mic-select" className="sr-only">
+                    Microphone utilisé
+                  </label>
+                  <select
+                    id="voice-mic-select"
+                    value={selectedDeviceId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setSelectedDeviceId(nextId);
+                      try {
+                        localStorage.setItem('caveau_mic_device_id', nextId);
+                      } catch {
+                        // ignore storage errors
+                      }
+                      if (listeningMode === 'recorder') {
+                        void startRecorderCapture(nextId);
+                      }
+                    }}
+                    className="w-full rounded-lg bg-cellar-input border border-cellar-border px-3 py-1.5 text-xs text-cellar-secondary focus:border-cellar-gold focus:outline-none"
+                  >
+                    {audioInputs.map((d, idx) => (
+                      <option key={d.deviceId || `mic-${idx}`} value={d.deviceId}>
+                        {d.label || `Microphone ${idx + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               {micNotice && (
-                <div className="flex items-start gap-2 text-left text-xs text-[#755419] dark:text-[#e6c79c] bg-amber-50 dark:bg-[#211a12] border border-amber-300 dark:border-[#c9a86c]/35 rounded-xl px-3.5 py-2.5 max-w-lg w-full">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-cellar-gold" aria-hidden="true" />
-                  <span>{micNotice}</span>
+                <div className="flex flex-col gap-2 text-left text-xs text-[#755419] dark:text-[#e6c79c] bg-amber-50 dark:bg-[#211a12] border border-amber-300 dark:border-[#c9a86c]/35 rounded-xl px-3.5 py-2.5 max-w-lg w-full">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-cellar-gold" aria-hidden="true" />
+                    <span>{micNotice}</span>
+                  </div>
+                  {lastAudioUrl && (
+                    <div className="ml-6 space-y-1">
+                      <span className="text-[11px] opacity-80 block">
+                        Écouter l’enregistrement capturé{lastAudioMeta ? ` (${lastAudioMeta})` : ''} :
+                      </span>
+                      <audio controls src={lastAudioUrl} className="w-full h-8" />
+                    </div>
+                  )}
+                  {offerBrowserDictation && Boolean(getSpeechRecognitionCtor()) && (
+                    <button
+                      type="button"
+                      onClick={startSpeechRecognitionCapture}
+                      className="self-start ml-6 text-xs font-medium underline text-cellar-text cursor-pointer"
+                    >
+                      Utiliser la dictée du navigateur
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1094,11 +1670,12 @@ export function VoiceAddModal({
                   Commande vocale (modifiable)
                 </label>
                 <input
+                  ref={transcriptInputRef}
                   id="voice-transcript-input"
                   type="text"
                   value={transcript}
                   onChange={(e) => setTranscript(e.target.value)}
-                  placeholder="Ex : supprime mes 6 chasse spleen 2025"
+                  placeholder="Ex : j’ai acheté six château margaux"
                   className={`${inputCls} py-3 text-base`}
                 />
               </div>

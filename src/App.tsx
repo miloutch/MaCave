@@ -12,6 +12,7 @@ import {
   Wrench,
   Plus,
   Mic,
+  Camera,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -52,9 +53,20 @@ import {
   upsertWine,
   type SlotCoord,
 } from './utils/cellarActions';
+import { applyBatchScanToCellar, type BatchSaveEntry } from './utils/batchPlacement';
+import {
+  moveMultipleBottleSlots,
+  multiSlotKey,
+  planMultiBottleMove,
+  removeMultipleSlots,
+  type MultiRemoveMode,
+} from './utils/multiSlotActions';
 import { CaveView, type CaveViewMode } from './components/CaveView';
 import { SearchView } from './components/SearchView';
 import { BottleDrawer } from './components/BottleDrawer';
+import { VoiceAddModal } from './components/VoiceAddModal';
+import { PhotoScanModal } from './components/PhotoScanModal';
+import { BatchRemoveConfirmModal } from './components/BatchRemoveConfirmModal';
 import { ToastHost, type ToastItem, type ToastKind } from './components/ToastHost';
 
 const SommelierView = lazy(() =>
@@ -68,9 +80,6 @@ const ToolsView = lazy(() =>
 );
 const WineFormModal = lazy(() =>
   import('./components/WineFormModal').then((m) => ({ default: m.WineFormModal }))
-);
-const VoiceAddModal = lazy(() =>
-  import('./components/VoiceAddModal').then((m) => ({ default: m.VoiceAddModal }))
 );
 const ConsumeConfirmModal = lazy(() =>
   import('./components/ConsumeConfirmModal').then((m) => ({ default: m.ConsumeConfirmModal }))
@@ -127,6 +136,15 @@ export default function App() {
   const [movingSlot, setMovingSlot] = useState<CellarSlot | null>(null);
   const [placingUnplacedId, setPlacingUnplacedId] = useState<string | null>(null);
 
+  // Multi-selection & multi-move states
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedSlotKeys, setSelectedSlotKeys] = useState<Set<string>>(() => new Set());
+  const [movingMultiSlots, setMovingMultiSlots] = useState<CellarSlot[]>([]);
+  const [multiMoveMode, setMultiMoveMode] = useState<'block' | 'manual'>('block');
+  const [multiMoveTargets, setMultiMoveTargets] = useState<SlotCoord[]>([]);
+  const [multiMoveError, setMultiMoveError] = useState('');
+  const [batchRemoveOpen, setBatchRemoveOpen] = useState(false);
+
   // Modals
   const [wineModalOpen, setWineModalOpen] = useState(false);
   const [editingWine, setEditingWine] = useState<Wine | null>(null);
@@ -140,6 +158,7 @@ export default function App() {
   const [zoneModalOpen, setZoneModalOpen] = useState(false);
   const [editingZone, setEditingZone] = useState<CellarZone | null>(null);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [scanModalOpen, setScanModalOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem('caveau_theme');
@@ -335,7 +354,123 @@ export default function App() {
     setEditingZone(z);
     setZoneModalOpen(true);
   }, []);
-  const handleCancelMove = useCallback(() => setMovingSlot(null), []);
+  const selectedSlotsList = useMemo(
+    () => cellar.slots.filter((s) => selectedSlotKeys.has(multiSlotKey(s))),
+    [cellar.slots, selectedSlotKeys]
+  );
+
+  const multiMoveTargetKeys = useMemo(
+    () => new Set(multiMoveTargets.map(multiSlotKey)),
+    [multiMoveTargets]
+  );
+
+  const handleCancelMove = useCallback(() => {
+    setMovingSlot(null);
+    setMovingMultiSlots([]);
+    setMultiMoveTargets([]);
+    setMultiMoveError('');
+    setMultiMoveMode('block');
+  }, []);
+
+  const handleToggleSelectionMode = useCallback(() => {
+    setMovingSlot(null);
+    setPlacingUnplacedId(null);
+    setMovingMultiSlots([]);
+    setMultiMoveTargets([]);
+    setMultiMoveError('');
+    setMultiMoveMode('block');
+    setSelectionMode((prev) => {
+      if (prev) {
+        setSelectedSlotKeys(new Set());
+      }
+      return !prev;
+    });
+  }, []);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedSlotKeys(new Set());
+  }, []);
+
+  const handleLongPressOccupiedSlot = useCallback(
+    (slot: CellarSlot) => {
+      if (movingMultiSlots.length > 0 || movingSlot || placingUnplacedId) return;
+      const key = multiSlotKey(slot);
+      setSelectionMode(true);
+      setSelectedSlotKeys((prev) => {
+        if (prev.has(key)) return prev;
+        const next = new Set(prev);
+        next.add(key);
+        return next;
+      });
+    },
+    [movingMultiSlots.length, movingSlot, placingUnplacedId]
+  );
+
+  const handleStartMultiMove = useCallback(() => {
+    if (selectedSlotsList.length === 0) return;
+    setMovingSlot(null);
+    setPlacingUnplacedId(null);
+    setMultiMoveError('');
+    setMultiMoveTargets([]);
+    setMultiMoveMode('block');
+    setMovingMultiSlots(selectedSlotsList);
+    notify(
+      `Touchez une case vide pour déposer les ${selectedSlotsList.length} bouteilles.`,
+      'info'
+    );
+  }, [selectedSlotsList, notify]);
+
+  const handleChangeMultiMoveMode = useCallback((mode: 'block' | 'manual') => {
+    setMultiMoveMode(mode);
+    setMultiMoveTargets([]);
+    setMultiMoveError('');
+  }, []);
+
+  const handleConfirmManualMultiMove = useCallback(() => {
+    const res = moveMultipleBottleSlots(cellar, movingMultiSlots, multiMoveTargets);
+    if (!res.ok) {
+      setMultiMoveError(res.message);
+      notify(res.message, 'error');
+      return;
+    }
+    setCellar(res.data);
+    setMovingMultiSlots([]);
+    setMultiMoveTargets([]);
+    setMultiMoveError('');
+    setSelectionMode(false);
+    setSelectedSlotKeys(new Set());
+    notify(
+      `${res.movedCount} bouteille${res.movedCount > 1 ? 's déplacées' : ' déplacée'}.`
+    );
+  }, [cellar, movingMultiSlots, multiMoveTargets, notify]);
+
+  const handleRequestMultiRemove = useCallback(() => {
+    if (selectedSlotsList.length === 0) return;
+    setBatchRemoveOpen(true);
+  }, [selectedSlotsList.length]);
+
+  const handleConfirmMultiRemove = useCallback(
+    (mode: MultiRemoveMode) => {
+      const res = removeMultipleSlots(cellar, selectedSlotsList, mode);
+      setCellar(res.data);
+      setBatchRemoveOpen(false);
+      setSelectionMode(false);
+      setSelectedSlotKeys(new Set());
+      setMovingMultiSlots([]);
+      setMultiMoveTargets([]);
+      setMultiMoveError('');
+      const count = res.removedSlots.length;
+      if (count > 0) {
+        notify(
+          mode === 'consumed'
+            ? `${count} bouteille${count > 1 ? 's marquées' : ' marquée'} comme dégustée${count > 1 ? 's' : ''}.`
+            : `${count} bouteille${count > 1 ? 's supprimées' : ' supprimée'} de la cave.`
+        );
+      }
+    },
+    [cellar, selectedSlotsList, notify]
+  );
+
   const handleStartPlaceUnplaced = useCallback((id: string) => {
     setMovingSlot(null);
     setPlacingUnplacedId(id);
@@ -403,7 +538,7 @@ export default function App() {
   // Wire browser / phone hardware Back button (popstate) to step back cleanly inside Caveau
   useEffect(() => {
     const hasOpenOverlay = Boolean(
-      pendingConsume || pickerWine || voiceModalOpen || zoneModalOpen || wineModalOpen || selectedWineId
+      batchRemoveOpen || pendingConsume || pickerWine || scanModalOpen || voiceModalOpen || zoneModalOpen || wineModalOpen || selectedWineId
     );
     const hasTabBack = tabHistoryRef.current.length > 0 || activeTab !== 'cave';
     canGoBackRef.current = hasOpenOverlay || hasTabBack;
@@ -415,19 +550,29 @@ export default function App() {
 
     performBackStepRef.current = () => {
       const overlayCount = [
+        batchRemoveOpen,
         pendingConsume,
         pickerWine,
+        scanModalOpen,
         voiceModalOpen,
         zoneModalOpen,
         wineModalOpen,
         selectedWineId,
       ].filter(Boolean).length;
+      if (batchRemoveOpen) {
+        setBatchRemoveOpen(false);
+        return overlayCount > 1 || tabHistoryRef.current.length > 0 || activeTab !== 'cave';
+      }
       if (pendingConsume) {
         setPendingConsume(null);
         return overlayCount > 1 || tabHistoryRef.current.length > 0 || activeTab !== 'cave';
       }
       if (pickerWine) {
         setPickerWine(null);
+        return overlayCount > 1 || tabHistoryRef.current.length > 0 || activeTab !== 'cave';
+      }
+      if (scanModalOpen) {
+        setScanModalOpen(false);
         return overlayCount > 1 || tabHistoryRef.current.length > 0 || activeTab !== 'cave';
       }
       if (voiceModalOpen) {
@@ -464,7 +609,7 @@ export default function App() {
       }
       return false;
     };
-  }, [pendingConsume, pickerWine, voiceModalOpen, zoneModalOpen, wineModalOpen, selectedWineId, activeTab]);
+  }, [batchRemoveOpen, pendingConsume, pickerWine, scanModalOpen, voiceModalOpen, zoneModalOpen, wineModalOpen, selectedWineId, activeTab]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -610,6 +755,54 @@ export default function App() {
 
   const handleClickOccupiedSlot = useCallback(
     (slot: CellarSlot) => {
+      if (movingMultiSlots.length > 0) {
+        const clickedKey = multiSlotKey(slot);
+        const isMovingSource = movingMultiSlots.some((s) => multiSlotKey(s) === clickedKey);
+        if (multiMoveMode === 'block' && isMovingSource) {
+          const plan = planMultiBottleMove(cellar.zones, cellar.slots, movingMultiSlots, {
+            zoneName: slot.zoneName,
+            ligne: slot.ligne,
+            colonne: slot.colonne,
+          });
+          if (!plan.ok) {
+            setMultiMoveError(plan.message);
+            notify(plan.message, 'error');
+            return;
+          }
+          const applied = moveMultipleBottleSlots(cellar, movingMultiSlots, plan.targets);
+          if (!applied.ok) {
+            setMultiMoveError(applied.message);
+            notify(applied.message, 'error');
+            return;
+          }
+          setCellar(applied.data);
+          setMovingMultiSlots([]);
+          setMultiMoveTargets([]);
+          setMultiMoveError('');
+          setSelectionMode(false);
+          setSelectedSlotKeys(new Set());
+          notify(
+            `${applied.movedCount} bouteille${applied.movedCount > 1 ? 's déplacées' : ' déplacée'} vers ${slot.zoneName}.`
+          );
+          return;
+        }
+        const msg = 'Cet emplacement est déjà occupé par une autre bouteille. Choisissez une case libre.';
+        setMultiMoveError(msg);
+        notify(msg, 'error');
+        return;
+      }
+
+      if (selectionMode) {
+        const key = multiSlotKey(slot);
+        setSelectedSlotKeys((prev) => {
+          const next = new Set(prev);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          return next;
+        });
+        return;
+      }
+
       if (movingSlot) {
         notify('Veuillez cliquer sur un emplacement vide pour déplacer la bouteille.', 'info');
         return;
@@ -621,11 +814,60 @@ export default function App() {
       setSelectedWineId(slot.idVin);
       setSelectedSlot(slot);
     },
-    [movingSlot, placingUnplacedId, notify]
+    [movingMultiSlots, multiMoveMode, selectionMode, movingSlot, placingUnplacedId, cellar, notify]
   );
 
   const handleClickEmptySlot = useCallback(
     (zoneName: string, ligne: number, colonne: number) => {
+      if (movingMultiSlots.length > 0) {
+        const targetCoord = { zoneName, ligne, colonne };
+        if (multiMoveMode === 'manual') {
+          const key = multiSlotKey(targetCoord);
+          setMultiMoveTargets((prev) => {
+            if (prev.some((c) => multiSlotKey(c) === key)) {
+              setMultiMoveError('');
+              return prev.filter((c) => multiSlotKey(c) !== key);
+            }
+            if (prev.length >= movingMultiSlots.length) {
+              setMultiMoveError(
+                `Vous avez déjà sélectionné les ${movingMultiSlots.length} emplacements nécessaires. Retirez une case ou validez.`
+              );
+              return prev;
+            }
+            setMultiMoveError('');
+            return [...prev, targetCoord];
+          });
+          return;
+        }
+
+        const plan = planMultiBottleMove(cellar.zones, cellar.slots, movingMultiSlots, targetCoord);
+        if (!plan.ok) {
+          setMultiMoveError(plan.message);
+          notify(plan.message, 'error');
+          return;
+        }
+        const applied = moveMultipleBottleSlots(cellar, movingMultiSlots, plan.targets);
+        if (!applied.ok) {
+          setMultiMoveError(applied.message);
+          notify(applied.message, 'error');
+          return;
+        }
+        setCellar(applied.data);
+        setMovingMultiSlots([]);
+        setMultiMoveTargets([]);
+        setMultiMoveError('');
+        setSelectionMode(false);
+        setSelectedSlotKeys(new Set());
+        notify(
+          `${applied.movedCount} bouteille${applied.movedCount > 1 ? 's déplacées' : ' déplacée'} vers ${zoneName}.`
+        );
+        return;
+      }
+
+      if (selectionMode) {
+        return;
+      }
+
       if (movingSlot) {
         const res = moveBottleSlot(
           cellar,
@@ -664,7 +906,7 @@ export default function App() {
       setAutoFocusGemini(false);
       setWineModalOpen(true);
     },
-    [movingSlot, placingUnplacedId, cellar, notify]
+    [movingMultiSlots, multiMoveMode, selectionMode, movingSlot, placingUnplacedId, cellar, notify]
   );
 
   const handleStartMove = useCallback((slot: CellarSlot) => {
@@ -801,6 +1043,35 @@ export default function App() {
       );
     } else {
       notify(`« ${wine.nom} » (${wine.stock}) ajouté aux bouteilles à placer.`);
+    }
+  };
+
+  const handleSaveScannedBatch = (entries: BatchSaveEntry[]) => {
+    const summary = applyBatchScanToCellar(cellar, entries);
+    setCellar(summary.data);
+    setScanModalOpen(false);
+
+    if (summary.firstPlacedZoneName) {
+      setActiveZoneName(summary.firstPlacedZoneName);
+      if (summary.highlightedWineIds[0]) {
+        setHighlightedWineId(summary.highlightedWineIds[0]);
+      }
+      navigateToTab('cave');
+    }
+
+    if (summary.totalUnplaced > 0) {
+      notify(
+        `${summary.totalPlaced} bouteille(s) placée(s) (${summary.wineReferencesAffected} réf.) et ${summary.totalUnplaced} à placer.`
+      );
+    } else if (summary.wineReferencesAffected > 1) {
+      notify(
+        `${summary.totalPlaced} bouteilles ajoutées (${summary.wineReferencesAffected} références) en ${summary.firstPlacedZoneName}.`
+      );
+    } else {
+      const onlyName = entries[0]?.wine.nom ?? 'Vin';
+      notify(
+        `${summary.totalPlaced} ${summary.totalPlaced > 1 ? 'bouteilles' : 'bouteille'} de « ${onlyName} » ajoutée(s) en ${summary.firstPlacedZoneName}.`
+      );
     }
   };
 
@@ -1297,6 +1568,17 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => setScanModalOpen(true)}
+              aria-label="Scanner une ou plusieurs étiquettes en photo"
+              title="Scanner une étiquette (photo)"
+              data-testid="header-scan-btn"
+              className="min-h-[40px] min-w-[40px] md:px-3.5 rounded-full border border-cellar-border bg-cellar-surface hover:border-cellar-gold/55 hover:bg-cellar-elevated text-xs font-medium text-cellar-gold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Camera className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Scan</span>
+            </button>
+            <button
+              type="button"
               onClick={handleOpenAddWineHeader}
               className="min-h-[40px] px-4 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover text-xs font-medium text-[#fffaf5] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -1322,16 +1604,29 @@ export default function App() {
             highlightedWineId={highlightedWineId}
             movingSlot={movingSlot}
             placingUnplacedId={placingUnplacedId}
+            selectionMode={selectionMode}
+            selectedSlotKeys={selectedSlotKeys}
+            movingMultiSlots={movingMultiSlots}
+            multiMoveMode={multiMoveMode}
+            multiMoveTargetKeys={multiMoveTargetKeys}
+            multiMoveError={multiMoveError}
             onChangeViewMode={handleChangeViewMode}
             onSelectZone={setActiveZoneName}
             onOpenNewZone={handleOpenNewZone}
             onOpenEditZone={handleOpenEditZone}
             onClickOccupiedSlot={handleClickOccupiedSlot}
+            onLongPressOccupiedSlot={handleLongPressOccupiedSlot}
             onClickEmptySlot={handleClickEmptySlot}
             onCancelMove={handleCancelMove}
             onStartPlaceUnplaced={handleStartPlaceUnplaced}
             onCancelPlaceUnplaced={handleCancelPlaceUnplaced}
             onClearHighlight={handleClearHighlight}
+            onToggleSelectionMode={handleToggleSelectionMode}
+            onClearSelection={handleClearSelection}
+            onStartMultiMove={handleStartMultiMove}
+            onChangeMultiMoveMode={handleChangeMultiMoveMode}
+            onConfirmManualMultiMove={handleConfirmManualMultiMove}
+            onRequestMultiRemove={handleRequestMultiRemove}
           />
         )}
 
@@ -1475,6 +1770,46 @@ export default function App() {
         refreshingPrice={selectedWine ? refreshingSinglePriceId === selectedWine.idVin : false}
       />
 
+      {/* Voice modal eagerly loaded so mic access runs synchronously inside user gesture */}
+      <VoiceAddModal
+        open={voiceModalOpen}
+        zones={cellar.zones}
+        slots={cellar.slots}
+        winesById={winesById}
+        defaultZoneName={activeZoneName}
+        onClose={() => setVoiceModalOpen(false)}
+        onConfirmSave={handleSaveVoiceWine}
+        onRequestConsume={({ wine, quantity, preferredZoneName, transcript }) => {
+          setVoiceModalOpen(false);
+          setPendingConsume({
+            wine,
+            initialCount: quantity,
+            preferredZoneName,
+            voiceCommandTranscript: transcript,
+          });
+        }}
+      />
+
+      {/* Photo scan modal eagerly loaded so camera permission runs synchronously inside user gesture */}
+      <PhotoScanModal
+        open={scanModalOpen}
+        zones={cellar.zones}
+        slots={cellar.slots}
+        winesById={winesById}
+        defaultZoneName={activeZoneName}
+        onClose={() => setScanModalOpen(false)}
+        onConfirmSaveBatch={handleSaveScannedBatch}
+      />
+
+      {/* Multi-bottle removal confirmation modal */}
+      <BatchRemoveConfirmModal
+        open={batchRemoveOpen}
+        selectedSlots={selectedSlotsList}
+        winesById={winesById}
+        onClose={() => setBatchRemoveOpen(false)}
+        onConfirm={handleConfirmMultiRemove}
+      />
+
       {/* Modals lazy-loaded only when opened to keep initial load and memory lean */}
       <Suspense fallback={null}>
         {wineModalOpen && (
@@ -1493,27 +1828,6 @@ export default function App() {
             onSaveWine={handleSaveWine}
             onPlaceUnplaced={handlePlaceFromModal}
             onIncrementExisting={handleIncrementExistingWine}
-          />
-        )}
-
-        {voiceModalOpen && (
-          <VoiceAddModal
-            open={voiceModalOpen}
-            zones={cellar.zones}
-            slots={cellar.slots}
-            winesById={winesById}
-            defaultZoneName={activeZoneName}
-            onClose={() => setVoiceModalOpen(false)}
-            onConfirmSave={handleSaveVoiceWine}
-            onRequestConsume={({ wine, quantity, preferredZoneName, transcript }) => {
-              setVoiceModalOpen(false);
-              setPendingConsume({
-                wine,
-                initialCount: quantity,
-                preferredZoneName,
-                voiceCommandTranscript: transcript,
-              });
-            }}
           />
         )}
 

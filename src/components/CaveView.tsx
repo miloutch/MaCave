@@ -10,6 +10,10 @@ import {
   CircleDot,
   Thermometer,
   AlertTriangle,
+  AlertCircle,
+  CheckSquare,
+  Check,
+  Trash2,
 } from 'lucide-react';
 import type { CellarSlot, CellarZone, UnplacedBottle, Wine } from '../types/cellar';
 import { getMaturityStatus, MATURITY_LABELS } from '../utils/plocParser';
@@ -17,6 +21,8 @@ import { WINE_COLORS, WINE_COLOR_TOKENS } from '../utils/wineTheme';
 import { getBottleFormatBadge } from '../utils/winePhoto';
 import { WineBottleThumb } from './WineBottleThumb';
 import { RackBottleVisual } from './RackBottleVisual';
+
+import { multiSlotKey } from '../utils/multiSlotActions';
 
 export type CaveViewMode = 'rack' | 'grid';
 
@@ -30,16 +36,96 @@ interface CaveViewProps {
   highlightedWineId: string | null;
   movingSlot: CellarSlot | null;
   placingUnplacedId: string | null;
+  selectionMode: boolean;
+  selectedSlotKeys: Set<string>;
+  movingMultiSlots: CellarSlot[];
+  multiMoveMode: 'block' | 'manual';
+  multiMoveTargetKeys: Set<string>;
+  multiMoveError: string;
   onChangeViewMode: (mode: CaveViewMode) => void;
   onSelectZone: (zoneName: string) => void;
   onOpenNewZone: () => void;
   onOpenEditZone: (zone: CellarZone) => void;
   onClickOccupiedSlot: (slot: CellarSlot) => void;
+  onLongPressOccupiedSlot: (slot: CellarSlot) => void;
   onClickEmptySlot: (zoneName: string, ligne: number, colonne: number) => void;
   onCancelMove: () => void;
   onStartPlaceUnplaced: (unplacedId: string) => void;
   onCancelPlaceUnplaced: () => void;
   onClearHighlight: () => void;
+  onToggleSelectionMode: () => void;
+  onClearSelection: () => void;
+  onStartMultiMove: () => void;
+  onChangeMultiMoveMode: (mode: 'block' | 'manual') => void;
+  onConfirmManualMultiMove: () => void;
+  onRequestMultiRemove: () => void;
+}
+
+const LONG_PRESS_DURATION_MS = 450;
+const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
+
+function useSlotLongPress(onLongPress: (slot: CellarSlot) => void) {
+  const timerRef = useRef<number | null>(null);
+  const startPosRef = useRef<{ x: number; y: number } | null>(null);
+  const triggeredRef = useRef(false);
+
+  const cancel = useMemo(
+    () => () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      startPosRef.current = null;
+    },
+    []
+  );
+
+  useEffect(() => cancel, [cancel]);
+
+  return useMemo(
+    () => ({
+      onPointerDown: (e: React.PointerEvent<HTMLButtonElement>, slot: CellarSlot) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        triggeredRef.current = false;
+        cancel();
+        startPosRef.current = { x: e.clientX, y: e.clientY };
+        timerRef.current = window.setTimeout(() => {
+          timerRef.current = null;
+          triggeredRef.current = true;
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            try {
+              navigator.vibrate(18);
+            } catch {
+              // Ignore vibration errors on restricted browsers
+            }
+          }
+          onLongPress(slot);
+        }, LONG_PRESS_DURATION_MS);
+      },
+      onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {
+        if (!startPosRef.current || timerRef.current === null) return;
+        const dx = e.clientX - startPosRef.current.x;
+        const dy = e.clientY - startPosRef.current.y;
+        if (dx * dx + dy * dy > LONG_PRESS_MOVE_TOLERANCE_PX * LONG_PRESS_MOVE_TOLERANCE_PX) {
+          cancel();
+        }
+      },
+      onPointerUp: cancel,
+      onPointerCancel: cancel,
+      onPointerLeave: cancel,
+      onContextMenu: (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.preventDefault();
+      },
+      consumeTriggeredClick: () => {
+        if (triggeredRef.current) {
+          triggeredRef.current = false;
+          return true;
+        }
+        return false;
+      },
+    }),
+    [onLongPress, cancel]
+  );
 }
 
 const MATURITY_PREVIEW_PRIORITY: Record<string, number> = {
@@ -59,8 +145,13 @@ interface CaveRackGridProps {
   isSpotlightActive: boolean;
   isRelocatingMode: boolean;
   movingSlot: CellarSlot | null;
+  selectionMode: boolean;
+  selectedSlotKeys: Set<string>;
+  movingMultiKeys: Set<string>;
+  multiMoveTargetKeys: Set<string>;
   firstHighlightedRef: RefObject<HTMLButtonElement | null>;
   onClickOccupiedSlot: (slot: CellarSlot) => void;
+  onLongPressOccupiedSlot: (slot: CellarSlot) => void;
   onClickEmptySlot: (zoneName: string, ligne: number, colonne: number) => void;
   onHoverSlot: (slot: CellarSlot) => void;
 }
@@ -78,11 +169,17 @@ const CaveRackGrid = memo(function CaveRackGrid({
   isSpotlightActive,
   isRelocatingMode,
   movingSlot,
+  selectionMode,
+  selectedSlotKeys,
+  movingMultiKeys,
+  multiMoveTargetKeys,
   firstHighlightedRef,
   onClickOccupiedSlot,
+  onLongPressOccupiedSlot,
   onClickEmptySlot,
   onHoverSlot,
 }: CaveRackGridProps) {
+  const longPress = useSlotLongPress(onLongPressOccupiedSlot);
   return (
     <div className="rack-cabinet rounded-2xl p-2.5 sm:px-6 sm:py-5 overflow-x-auto">
       <div aria-hidden="true" className="rack-led-bar h-[2.5px] w-full mb-3.5 rounded-full" />
@@ -118,16 +215,20 @@ const CaveRackGrid = memo(function CaveRackGrid({
                 if (slot && wine) {
                   const maturity = getMaturityStatus(wine.apogee);
                   const fmtBadge = getBottleFormatBadge(wine.formatBouteille);
-                  const isHighlighted = highlightedWineId === wine.idVin;
+                  const slotKey = multiSlotKey(slot);
+                  const isMultiSelected = selectedSlotKeys.has(slotKey);
+                  const isMultiMoving = movingMultiKeys.has(slotKey);
+                  const isHighlighted = !selectionMode && !isMultiMoving && highlightedWineId === wine.idVin;
                   const isFirstHighlighted =
                     isHighlighted &&
                     firstHighlightedSlot?.ligne === slot.ligne &&
                     firstHighlightedSlot?.colonne === slot.colonne;
                   const isDimmed = isSpotlightActive && !isHighlighted;
                   const isBeingMoved =
-                    movingSlot?.zoneName === slot.zoneName &&
-                    movingSlot.ligne === slot.ligne &&
-                    movingSlot.colonne === slot.colonne;
+                    isMultiMoving ||
+                    (movingSlot?.zoneName === slot.zoneName &&
+                      movingSlot.ligne === slot.ligne &&
+                      movingSlot.colonne === slot.colonne);
 
                   return (
                     <div
@@ -138,21 +239,38 @@ const CaveRackGrid = memo(function CaveRackGrid({
                       <button
                         ref={isFirstHighlighted ? firstHighlightedRef : undefined}
                         type="button"
-                        onClick={() => onClickOccupiedSlot(slot)}
+                        onPointerDown={(e) => longPress.onPointerDown(e, slot)}
+                        onPointerMove={longPress.onPointerMove}
+                        onPointerUp={longPress.onPointerUp}
+                        onPointerCancel={longPress.onPointerCancel}
+                        onPointerLeave={longPress.onPointerLeave}
+                        onContextMenu={longPress.onContextMenu}
+                        onClick={() => {
+                          if (longPress.consumeTriggeredClick()) return;
+                          onClickOccupiedSlot(slot);
+                        }}
                         onMouseEnter={() => onHoverSlot(slot)}
                         onFocus={() => onHoverSlot(slot)}
+                        aria-pressed={selectionMode ? isMultiSelected : undefined}
                         aria-label={`${wine.nom} ${wine.millesime ?? ''}${
                           fmtBadge ? ` (${fmtBadge.label})` : ''
                         } (${wine.couleur}), ${activeZone.nom} L${ligne} C${colonne}${
+                          isMultiSelected ? ', sélectionné' : ''
+                        }${
                           maturity !== 'unknown' ? `, ${MATURITY_LABELS[maturity]}` : ''
                         }`}
-                        className={`bottle-end relative z-10 w-[41px] h-[41px] sm:w-[50px] sm:h-[50px] rounded-full flex items-center justify-center cursor-pointer ${
-                          isHighlighted ? 'slot-highlighted scale-110 ring-2 ring-[#e3c994] z-20' : ''
+                        data-testid={`rack-bottle-${ligne}-${colonne}`}
+                        className={`bottle-end relative z-10 w-[41px] h-[41px] sm:w-[50px] sm:h-[50px] rounded-full flex items-center justify-center cursor-pointer select-none [-webkit-touch-callout:none] ${
+                          isMultiSelected && !isMultiMoving
+                            ? 'ring-2 ring-[#dfb976] scale-105 z-20'
+                            : isHighlighted
+                              ? 'slot-highlighted scale-110 ring-2 ring-[#e3c994] z-20'
+                              : ''
                         } ${isDimmed ? 'opacity-25 scale-[0.9]' : ''} ${
-                          isBeingMoved ? 'opacity-40 scale-95' : ''
+                          isBeingMoved ? 'opacity-35 scale-95 ring-1 ring-[#dfb976]/70' : ''
                         }`}
                         style={
-                          isHighlighted
+                          isHighlighted || isMultiSelected
                             ? undefined
                             : maturity === 'past'
                               ? PAST_MATURITY_RING_STYLE
@@ -165,7 +283,14 @@ const CaveRackGrid = memo(function CaveRackGrid({
                           dimmed={isDimmed}
                         />
 
-                        {maturity === 'past' ? (
+                        {isMultiSelected && !isMultiMoving ? (
+                          <span
+                            aria-hidden="true"
+                            className="absolute -top-1 -right-1 z-20 w-4 h-4 rounded-full bg-[#dfb976] border border-[#0e0b09] text-[#14110e] flex items-center justify-center"
+                          >
+                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          </span>
+                        ) : maturity === 'past' ? (
                           <span
                             aria-hidden="true"
                             title="Passé son apogée"
@@ -196,27 +321,48 @@ const CaveRackGrid = memo(function CaveRackGrid({
                   );
                 }
 
+                const emptyKey = multiSlotKey({ zoneName: activeZone.nom, ligne, colonne });
+                const isManualTarget = multiMoveTargetKeys.has(emptyKey);
+
                 return (
                   <button
                     key={`${ligne}:${colonne}`}
                     type="button"
                     onClick={() => onClickEmptySlot(activeZone.nom, ligne, colonne)}
+                    aria-pressed={isManualTarget || undefined}
                     aria-label={`Emplacement vide ${activeZone.nom} L${ligne} C${colonne}${
-                      isRelocatingMode ? ' — déposer ici' : ' — ajouter un vin'
+                      isManualTarget
+                        ? ' — sélectionné comme destination'
+                        : isRelocatingMode
+                          ? ' — déposer ici'
+                          : ' — ajouter un vin'
                     }`}
+                    data-testid={`rack-empty-${ligne}-${colonne}`}
                     className={`group h-[50px] sm:h-[60px] flex items-center justify-center cursor-pointer ${
-                      isRelocatingMode ? 'rack-cubby-active' : 'rack-cubby rack-cubby-empty'
+                      isManualTarget
+                        ? 'rack-cubby-active ring-1 ring-[#dfb976]'
+                        : isRelocatingMode
+                          ? 'rack-cubby-active'
+                          : 'rack-cubby rack-cubby-empty'
                     }`}
                   >
                     <span aria-hidden="true" className="rack-cubby-cavity" />
-                    <Plus
-                      className={`relative z-10 w-3.5 h-3.5 transition-opacity ${
-                        isRelocatingMode
-                          ? 'text-[#dfb976] opacity-95'
-                          : 'text-[#a69a8a] opacity-0 group-hover:opacity-95'
-                      }`}
-                      aria-hidden="true"
-                    />
+                    {isManualTarget ? (
+                      <span className="relative z-10 w-5 h-5 rounded-full bg-[#dfb976] text-[#14110e] flex items-center justify-center">
+                        <Check className="w-3 h-3 stroke-[3]" aria-hidden="true" />
+                      </span>
+                    ) : (
+                      <Plus
+                        className={`relative z-10 w-3.5 h-3.5 transition-opacity ${
+                          isRelocatingMode
+                            ? 'text-[#dfb976] opacity-95'
+                            : selectionMode
+                              ? 'opacity-0'
+                              : 'text-[#a69a8a] opacity-0 group-hover:opacity-95'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -239,20 +385,34 @@ export const CaveView = memo(function CaveView({
   highlightedWineId,
   movingSlot,
   placingUnplacedId,
+  selectionMode,
+  selectedSlotKeys,
+  movingMultiSlots,
+  multiMoveMode,
+  multiMoveTargetKeys,
+  multiMoveError,
   onChangeViewMode,
   onSelectZone,
   onOpenNewZone,
   onOpenEditZone,
   onClickOccupiedSlot,
+  onLongPressOccupiedSlot,
   onClickEmptySlot,
   onCancelMove,
   onStartPlaceUnplaced,
   onCancelPlaceUnplaced,
   onClearHighlight,
+  onToggleSelectionMode,
+  onClearSelection,
+  onStartMultiMove,
+  onChangeMultiMoveMode,
+  onConfirmManualMultiMove,
+  onRequestMultiRemove,
 }: CaveViewProps) {
   const [showUnplacedTray, setShowUnplacedTray] = useState(false);
   const [hoveredSlot, setHoveredSlot] = useState<CellarSlot | null>(null);
   const firstHighlightedRef = useRef<HTMLButtonElement | null>(null);
+  const gridLongPress = useSlotLongPress(onLongPressOccupiedSlot);
 
   const activeZone = useMemo(
     () => zones.find((z) => z.nom === activeZoneName) ?? zones[0] ?? null,
@@ -316,8 +476,12 @@ export const CaveView = memo(function CaveView({
   const placingItem = placingUnplacedId
     ? unplaced.find((u) => u.id === placingUnplacedId) ?? null
     : null;
-  const isRelocatingMode = Boolean(movingSlot || placingItem);
-  const isSpotlightActive = Boolean(highlightedWine && !isRelocatingMode);
+  const movingMultiKeys = useMemo(
+    () => new Set(movingMultiSlots.map(multiSlotKey)),
+    [movingMultiSlots]
+  );
+  const isRelocatingMode = Boolean(movingSlot || placingItem || movingMultiSlots.length > 0);
+  const isSpotlightActive = Boolean(highlightedWine && !isRelocatingMode && !selectionMode);
 
   // Reset stale hover preview and smoothly scroll the first highlighted bottle into view when jumping from Vins -> Cave
   useEffect(() => {
@@ -474,6 +638,22 @@ export const CaveView = memo(function CaveView({
             {activeZone && (
               <button
                 type="button"
+                onClick={onToggleSelectionMode}
+                aria-pressed={selectionMode || movingMultiSlots.length > 0}
+                data-testid="toggle-multi-select"
+                className={`min-h-[42px] px-3.5 flex items-center gap-1.5 rounded-full border text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  selectionMode || movingMultiSlots.length > 0
+                    ? 'border-cellar-gold bg-cellar-gold/15 text-cellar-gold'
+                    : 'border-cellar-border bg-cellar-surface hover:bg-cellar-hover text-cellar-text'
+                }`}
+              >
+                <CheckSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Sélection</span>
+              </button>
+            )}
+            {activeZone && (
+              <button
+                type="button"
                 onClick={() => onOpenEditZone(activeZone)}
                 aria-label={`Modifier le casier ${activeZone.nom}`}
                 className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-full border border-cellar-border bg-cellar-surface hover:bg-cellar-hover text-cellar-secondary hover:text-cellar-text transition-colors cursor-pointer"
@@ -494,7 +674,171 @@ export const CaveView = memo(function CaveView({
         </div>
       </div>
 
-      {/* Contextual banners (move / place / locate) */}
+      {/* Contextual banners (multi-select / multi-move / move / place / locate) */}
+      {movingMultiSlots.length > 0 && (
+        <div
+          role="status"
+          data-testid="multi-move-banner"
+          className="space-y-2.5 px-4 py-3 rounded-xl bg-amber-50/90 dark:bg-[#1b1f27] border border-amber-300/80 dark:border-[#dfb976]/55 text-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 text-cellar-text min-w-0">
+              <ArrowRightLeft className="w-4 h-4 text-cellar-gold shrink-0" aria-hidden="true" />
+              <span>
+                Déplacement de <strong className="tabular-nums">{movingMultiSlots.length}</strong> bouteille{movingMultiSlots.length > 1 ? 's' : ''} —{' '}
+                {multiMoveMode === 'block'
+                  ? 'touchez une case vide pour déposer le groupe.'
+                  : `${multiMoveTargetKeys.size} / ${movingMultiSlots.length} case${movingMultiSlots.length > 1 ? 's' : ''} choisie${multiMoveTargetKeys.size > 1 ? 's' : ''}.`}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Mode de dépôt"
+                className="flex items-center p-0.5 rounded-full border border-cellar-border bg-cellar-surface"
+              >
+                <button
+                  type="button"
+                  onClick={() => onChangeMultiMoveMode('block')}
+                  aria-pressed={multiMoveMode === 'block'}
+                  className={`min-h-[36px] px-3 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer ${
+                    multiMoveMode === 'block'
+                      ? 'bg-cellar-gold/20 text-cellar-gold'
+                      : 'text-cellar-muted hover:text-cellar-text'
+                  }`}
+                >
+                  Bloc
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeMultiMoveMode('manual')}
+                  aria-pressed={multiMoveMode === 'manual'}
+                  data-testid="multi-move-mode-manual"
+                  className={`min-h-[36px] px-3 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer ${
+                    multiMoveMode === 'manual'
+                      ? 'bg-cellar-gold/20 text-cellar-gold'
+                      : 'text-cellar-muted hover:text-cellar-text'
+                  }`}
+                >
+                  Case par case
+                </button>
+              </div>
+
+              {multiMoveMode === 'manual' && (
+                <button
+                  type="button"
+                  disabled={multiMoveTargetKeys.size !== movingMultiSlots.length}
+                  onClick={onConfirmManualMultiMove}
+                  data-testid="multi-move-confirm-manual"
+                  className="min-h-[36px] px-4 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover text-xs font-medium text-[#fffaf5] disabled:opacity-40 whitespace-nowrap cursor-pointer"
+                >
+                  Valider ({multiMoveTargetKeys.size}/{movingMultiSlots.length})
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onCancelMove}
+                className="min-h-[36px] px-3 text-xs font-medium text-cellar-gold hover:text-cellar-text inline-flex items-center gap-1 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Annuler</span>
+              </button>
+            </div>
+          </div>
+
+          {multiMoveError && (
+            <div
+              role="alert"
+              data-testid="multi-move-error"
+              className="flex items-start gap-2 rounded-lg border border-[#c93b52]/55 bg-[#c93b52]/10 px-3 py-2 text-xs text-[#9e1c30] dark:text-[#ffb4bf]"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{multiMoveError}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {selectionMode && movingMultiSlots.length === 0 && (
+        <div
+          role="status"
+          data-testid="multi-select-banner"
+          className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3 px-4 py-3 rounded-xl bg-cellar-surface border border-cellar-gold/55 text-sm shadow-sm dark:shadow-none"
+        >
+          <div className="flex items-center justify-between gap-2 text-cellar-text min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <CheckSquare className="w-4 h-4 text-cellar-gold shrink-0" aria-hidden="true" />
+              <span className="tabular-nums truncate">
+                {selectedSlotKeys.size === 0
+                  ? 'Touchez les bouteilles à sélectionner.'
+                  : `${selectedSlotKeys.size} bouteille${selectedSlotKeys.size > 1 ? 's' : ''} sélectionnée${selectedSlotKeys.size > 1 ? 's' : ''}`}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 sm:hidden shrink-0">
+              {selectedSlotKeys.size > 0 && (
+                <button
+                  type="button"
+                  onClick={onClearSelection}
+                  className="min-h-[34px] px-2.5 rounded-full text-xs text-cellar-muted hover:text-cellar-text cursor-pointer"
+                >
+                  Effacer
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onToggleSelectionMode}
+                aria-label="Quitter la sélection"
+                className="min-h-[36px] min-w-[36px] rounded-full hover:bg-cellar-elevated text-cellar-muted hover:text-cellar-text inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {selectedSlotKeys.size > 0 && (
+              <button
+                type="button"
+                onClick={onClearSelection}
+                className="hidden sm:inline-flex items-center min-h-[38px] px-3 rounded-full text-xs text-cellar-muted hover:text-cellar-text cursor-pointer"
+              >
+                Effacer
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={selectedSlotKeys.size === 0}
+              onClick={onStartMultiMove}
+              data-testid="multi-select-move-btn"
+              className="flex-1 sm:flex-initial justify-center min-h-[40px] sm:min-h-[38px] px-4 rounded-full border border-cellar-gold/60 bg-cellar-gold/12 hover:bg-cellar-gold/20 text-xs font-medium text-cellar-gold inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Déplacer{selectedSlotKeys.size > 0 ? ` (${selectedSlotKeys.size})` : ''}</span>
+            </button>
+            <button
+              type="button"
+              disabled={selectedSlotKeys.size === 0}
+              onClick={onRequestMultiRemove}
+              data-testid="multi-select-delete-btn"
+              className="flex-1 sm:flex-initial justify-center min-h-[40px] sm:min-h-[38px] px-4 rounded-full bg-cellar-bordeaux hover:bg-cellar-bordeaux-hover text-xs font-medium text-[#fffaf5] inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Supprimer{selectedSlotKeys.size > 0 ? ` (${selectedSlotKeys.size})` : ''}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onToggleSelectionMode}
+              aria-label="Quitter la sélection"
+              className="hidden sm:inline-flex min-h-[38px] min-w-[38px] rounded-full hover:bg-cellar-elevated text-cellar-muted hover:text-cellar-text items-center justify-center cursor-pointer"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {movingSlot && (
         <div
           role="status"
@@ -637,8 +981,13 @@ export const CaveView = memo(function CaveView({
                 isSpotlightActive={isSpotlightActive}
                 isRelocatingMode={isRelocatingMode}
                 movingSlot={movingSlot}
+                selectionMode={selectionMode}
+                selectedSlotKeys={selectedSlotKeys}
+                movingMultiKeys={movingMultiKeys}
+                multiMoveTargetKeys={multiMoveTargetKeys}
                 firstHighlightedRef={firstHighlightedRef}
                 onClickOccupiedSlot={onClickOccupiedSlot}
+                onLongPressOccupiedSlot={onLongPressOccupiedSlot}
                 onClickEmptySlot={onClickEmptySlot}
                 onHoverSlot={setHoveredSlot}
               />
@@ -825,38 +1174,59 @@ export const CaveView = memo(function CaveView({
                           const tok = WINE_COLOR_TOKENS[wine.couleur];
                           const maturity = getMaturityStatus(wine.apogee);
                           const fmtBadge = getBottleFormatBadge(wine.formatBouteille);
-                          const isHighlighted = highlightedWineId === wine.idVin;
+                          const slotKey = multiSlotKey(slot);
+                          const isMultiSelected = selectedSlotKeys.has(slotKey);
+                          const isMultiMoving = movingMultiKeys.has(slotKey);
+                          const isHighlighted = !selectionMode && !isMultiMoving && highlightedWineId === wine.idVin;
                           const isFirstHighlighted =
                             isHighlighted &&
                             highlightedSlotsInActiveZone[0]?.ligne === slot.ligne &&
                             highlightedSlotsInActiveZone[0]?.colonne === slot.colonne;
                           const isDimmed = isSpotlightActive && !isHighlighted;
                           const isBeingMoved =
-                            movingSlot?.zoneName === slot.zoneName &&
-                            movingSlot.ligne === slot.ligne &&
-                            movingSlot.colonne === slot.colonne;
+                            isMultiMoving ||
+                            (movingSlot?.zoneName === slot.zoneName &&
+                              movingSlot.ligne === slot.ligne &&
+                              movingSlot.colonne === slot.colonne);
 
                           return (
                             <button
                               ref={isFirstHighlighted ? firstHighlightedRef : undefined}
                               key={`${ligne}:${colonne}`}
                               type="button"
-                              onClick={() => onClickOccupiedSlot(slot)}
+                              onPointerDown={(e) => gridLongPress.onPointerDown(e, slot)}
+                              onPointerMove={gridLongPress.onPointerMove}
+                              onPointerUp={gridLongPress.onPointerUp}
+                              onPointerCancel={gridLongPress.onPointerCancel}
+                              onPointerLeave={gridLongPress.onPointerLeave}
+                              onContextMenu={gridLongPress.onContextMenu}
+                              onClick={() => {
+                                if (gridLongPress.consumeTriggeredClick()) return;
+                                onClickOccupiedSlot(slot);
+                              }}
+                              aria-pressed={selectionMode ? isMultiSelected : undefined}
                               aria-label={`${wine.nom} ${wine.millesime ?? ''}${
                                 fmtBadge ? ` (${fmtBadge.label})` : ''
                               } (${wine.couleur}), ${activeZone.nom} L${ligne} C${colonne}${
+                                isMultiSelected ? ', sélectionné' : ''
+                              }${
                                 maturity !== 'unknown' ? `, ${MATURITY_LABELS[maturity]}` : ''
                               }`}
-                              className={`group relative h-[76px] p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                              data-testid={`grid-bottle-${ligne}-${colonne}`}
+                              className={`group relative h-[76px] p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer select-none [-webkit-touch-callout:none] ${
                                 tok.slotBg
                               } ${
-                                maturity === 'past' ? 'border-[#c93b52]' : tok.slotBorder
+                                isMultiSelected && !isMultiMoving
+                                  ? 'border-cellar-gold ring-2 ring-cellar-gold z-20'
+                                  : maturity === 'past'
+                                    ? 'border-[#c93b52]'
+                                    : tok.slotBorder
                               } ${
                                 isHighlighted
                                   ? 'slot-highlighted border-cellar-gold ring-2 ring-cellar-gold z-20'
                                   : ''
                               } ${isDimmed ? 'opacity-25 saturate-50' : ''} ${
-                                isBeingMoved ? 'opacity-45 ring-2 ring-cellar-gold' : ''
+                                isBeingMoved ? 'opacity-40 ring-2 ring-cellar-gold' : ''
                               }`}
                             >
                               <div className="flex items-center justify-between gap-1 text-[10px]">
@@ -865,24 +1235,35 @@ export const CaveView = memo(function CaveView({
                                   {fmtBadge ? `·${fmtBadge.short}` : ''}
                                 </span>
                                 <div className="flex items-center gap-1">
-                                  {maturity === 'past' && (
-                                    <span title="Passé son apogée" aria-label="Passé son apogée" className="text-[#a32037] dark:text-[#ff9aaa] font-bold leading-none">
-                                      !
+                                  {isMultiSelected && !isMultiMoving ? (
+                                    <span
+                                      aria-hidden="true"
+                                      className="w-4 h-4 rounded-full bg-cellar-gold text-[#14110e] inline-flex items-center justify-center"
+                                    >
+                                      <Check className="w-2.5 h-2.5 stroke-[3]" />
                                     </span>
+                                  ) : (
+                                    <>
+                                      {maturity === 'past' && (
+                                        <span title="Passé son apogée" aria-label="Passé son apogée" className="text-[#a32037] dark:text-[#ff9aaa] font-bold leading-none">
+                                          !
+                                        </span>
+                                      )}
+                                      {maturity === 'to_drink' && (
+                                        <span title="À boire" aria-label="À boire" className="text-[#9a5b13] dark:text-[#f0b260] leading-none">
+                                          ◆
+                                        </span>
+                                      )}
+                                      {maturity === 'peak' && (
+                                        <span title="À point / Apogée" aria-label="À point / Apogée" className="text-cellar-gold leading-none">
+                                          ◇
+                                        </span>
+                                      )}
+                                      <span className="font-mono tabular-nums text-cellar-text font-medium">
+                                        {wine.millesime ?? 'NM'}
+                                      </span>
+                                    </>
                                   )}
-                                  {maturity === 'to_drink' && (
-                                    <span title="À boire" aria-label="À boire" className="text-[#9a5b13] dark:text-[#f0b260] leading-none">
-                                      ◆
-                                    </span>
-                                  )}
-                                  {maturity === 'peak' && (
-                                    <span title="À point / Apogée" aria-label="À point / Apogée" className="text-cellar-gold leading-none">
-                                      ◇
-                                    </span>
-                                  )}
-                                  <span className="font-mono tabular-nums text-cellar-text font-medium">
-                                    {wine.millesime ?? 'NM'}
-                                  </span>
                                 </div>
                               </div>
                               <div className="text-[11px] font-medium leading-tight text-cellar-text line-clamp-2">
@@ -892,21 +1273,44 @@ export const CaveView = memo(function CaveView({
                           );
                         }
 
+                        const emptyKey = multiSlotKey({ zoneName: activeZone.nom, ligne, colonne });
+                        const isManualTarget = multiMoveTargetKeys.has(emptyKey);
+
                         return (
                           <button
                             key={`${ligne}:${colonne}`}
                             type="button"
                             onClick={() => onClickEmptySlot(activeZone.nom, ligne, colonne)}
+                            aria-pressed={isManualTarget || undefined}
                             aria-label={`Emplacement vide ${activeZone.nom} L${ligne} C${colonne}${
-                              isRelocatingMode ? ' — déposer ici' : ' — ajouter un vin'
+                              isManualTarget
+                                ? ' — sélectionné comme destination'
+                                : isRelocatingMode
+                                  ? ' — déposer ici'
+                                  : ' — ajouter un vin'
                             }`}
-                            className={`group h-[76px] rounded-xl border border-dashed flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                              isRelocatingMode
-                                ? 'border-cellar-gold bg-amber-50/70 dark:bg-[#211b14]/60 text-cellar-gold'
-                                : 'border-cellar-border bg-cellar-bg/50 hover:bg-cellar-elevated hover:border-cellar-gold/55 text-cellar-muted hover:text-cellar-gold'
+                            className={`group h-[76px] rounded-xl border flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+                              isManualTarget
+                                ? 'border-cellar-gold bg-cellar-gold/20 text-cellar-gold ring-1 ring-cellar-gold'
+                                : isRelocatingMode
+                                  ? 'border-dashed border-cellar-gold bg-amber-50/70 dark:bg-[#211b14]/60 text-cellar-gold'
+                                  : 'border-dashed border-cellar-border bg-cellar-bg/50 hover:bg-cellar-elevated hover:border-cellar-gold/55 text-cellar-muted hover:text-cellar-gold'
                             }`}
                           >
-                            <Plus className="w-4 h-4 opacity-50 group-hover:opacity-100 transition-opacity" aria-hidden="true" />
+                            {isManualTarget ? (
+                              <span className="w-6 h-6 rounded-full bg-cellar-gold text-[#14110e] inline-flex items-center justify-center">
+                                <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
+                              </span>
+                            ) : (
+                              <Plus
+                                className={`w-4 h-4 transition-opacity ${
+                                  selectionMode && !isRelocatingMode
+                                    ? 'opacity-0'
+                                    : 'opacity-50 group-hover:opacity-100'
+                                }`}
+                                aria-hidden="true"
+                              />
+                            )}
                           </button>
                         );
                       })}

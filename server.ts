@@ -75,9 +75,13 @@ function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | nul
 
 function parseAudioDataUrl(dataUrl: string): { mimeType: string; data: string } | null {
   if (!dataUrl || typeof dataUrl !== 'string') return null;
-  const match = dataUrl.match(/^data:(audio\/[a-zA-Z0-9.+_-]+)(?:;[^,]*)?;base64,(.+)$/);
+  const match = dataUrl.match(/^data:((?:audio|video)\/[a-zA-Z0-9.+_-]+)(?:;[^,]*)?;base64,(.+)$/);
   if (!match) return null;
-  return { mimeType: match[1], data: match[2] };
+  let mimeType = match[1].toLowerCase();
+  if (mimeType === 'video/webm') mimeType = 'audio/webm';
+  if (mimeType === 'video/mp4') mimeType = 'audio/mp4';
+  if (!mimeType.startsWith('audio/')) return null;
+  return { mimeType, data: match[2] };
 }
 
 const app = express();
@@ -744,6 +748,29 @@ app.post('/api/gemini/transcribe', async (req, res) => {
       return;
     }
 
+    const rawHints = Array.isArray(body.cellarHints) ? body.cellarHints : [];
+    const seenHints = new Set<string>();
+    const cellarHints: string[] = [];
+    for (const item of rawHints) {
+      if (typeof item !== 'string') continue;
+      const cleaned = item
+        .replace(/[\u0000-\u001F\u007F]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 60);
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (seenHints.has(key)) continue;
+      seenHints.add(key);
+      cellarHints.push(cleaned);
+      if (cellarHints.length >= 80) break;
+    }
+
+    const glossaryContext =
+      cellarHints.length > 0
+        ? `\nVocabulaire probable de la cave de l’utilisateur (à utiliser uniquement pour mieux orthographier un nom réellement prononcé, sans jamais inventer un mot absent de l’audio) : ${cellarHints.join(', ')}.`
+        : '';
+
     const interaction = await audioClient.interactions.create(
       {
         model: 'gemini-3.5-transcribe',
@@ -755,7 +782,7 @@ app.post('/api/gemini/transcribe', async (req, res) => {
           },
           {
             type: 'text',
-            text: 'Transcris exactement en français cette commande vocale concernant l’ajout ou le retrait / la suppression de bouteilles de vin (verbe d’action, quantité, nom du vin, château ou domaine, cuvée, millésime, casier éventuel). Renvoie uniquement la transcription, sans commentaire.',
+            text: `Transcris exactement en français cette commande vocale concernant l’ajout ou le retrait / la suppression de bouteilles de vin (verbe d’action, quantité, nom du vin, château ou domaine, cuvée, millésime, casier éventuel). Préserve les quantités exprimées en lettres ou en caisses/douzaines. Renvoie uniquement la transcription, sans commentaire.${glossaryContext}`,
           },
         ],
         store: false,
@@ -763,7 +790,26 @@ app.post('/api/gemini/transcribe', async (req, res) => {
       { maxRetries: 0 }
     );
 
-    const transcript = interaction.output_text?.trim() ?? '';
+    let transcript = interaction.output_text?.trim() ?? '';
+    const maybeOutputs = (interaction as unknown as { outputs?: unknown }).outputs;
+    if (!transcript && Array.isArray(maybeOutputs)) {
+      const parts: string[] = [];
+      for (const rawOut of maybeOutputs) {
+        if (!rawOut || typeof rawOut !== 'object') continue;
+        const out = rawOut as { text?: unknown; content?: unknown };
+        if (typeof out.text === 'string' && out.text.trim()) {
+          parts.push(out.text.trim());
+        } else if (Array.isArray(out.content)) {
+          for (const rawC of out.content) {
+            if (rawC && typeof rawC === 'object') {
+              const c = rawC as { text?: unknown };
+              if (typeof c.text === 'string' && c.text.trim()) parts.push(c.text.trim());
+            }
+          }
+        }
+      }
+      transcript = parts.join(' ').trim();
+    }
     if (!transcript) {
       res.status(502).json({ error: 'Aucune parole détectée dans l’enregistrement.' });
       return;
@@ -808,7 +854,7 @@ app.post('/api/gemini/voice-parse', async (req, res) => {
           {
             model,
             system_instruction:
-              'Tu es un maître sommelier français et assistant de gestion de cave. Tu analyses une commande vocale dictée en français (souvent sans accents ou avec fautes de reconnaissance vocale, ex: "ajoutes 6 bouteilles de chateau chasse spleen 2025" ou "supprime mes 6 chasse spleen 2025"). Tu détermines action="remove" si l’utilisateur veut supprimer, retirer, sortir, boire ou consommer des bouteilles, sinon action="add". Tu extrais la quantité exacte, le nom normalisé du vin avec accents corrects, le format éventuel, le casier mentionné, ET tu génères la fiche œnologique du vin en français. Pour un millésime très récent (ex: 2024, 2025) ou en primeur, appuie-toi sur les caractéristiques du domaine et de l’appellation et précise-le sobrement dans estimation_note.',
+              'Tu es un maître sommelier français et assistant de gestion de cave. Tu analyses une commande vocale dictée en français (souvent sans accents ou avec fautes de reconnaissance vocale, ex: "ajoutes 6 bouteilles de chateau chasse spleen 2025", "j’ai acheté six château margaux", "j’ai pris une caisse de 6 pomerol", "on a fini deux margaux"). Tu détermines action="remove" si l’utilisateur veut supprimer, retirer, sortir, boire, finir, terminer, vider, ouvrir, déguster ou consommer des bouteilles, et action="add" pour ajouter, acheter, prendre, commander, recevoir, ramener, récupérer, placer ou stocker. Tu extrais la quantité totale exacte en nombre de bouteilles (une paire=2, une demi-douzaine/demi-caisse/caisse/carton sans précision=6, une douzaine=12, "2 caisses de 6"=12, "cis"=6), le nom normalisé du vin avec accents corrects, le format éventuel, le casier mentionné, ET tu génères la fiche œnologique du vin en français. Pour un millésime très récent (ex: 2024, 2025) ou en primeur, appuie-toi sur les caractéristiques du domaine et de l’appellation et précise-le sobrement dans estimation_note.',
             input: [
               {
                 type: 'text',
